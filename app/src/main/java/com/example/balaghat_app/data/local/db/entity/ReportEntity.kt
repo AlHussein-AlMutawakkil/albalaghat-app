@@ -17,7 +17,8 @@ import androidx.room.PrimaryKey
     ],
     indices = [
         Index(value = ["typeId"]),
-        Index(value = ["reportDate"])
+        Index(value = ["reportDate"]),
+        Index(value = ["deletedAt"])
     ]
 )
 data class ReportEntity(
@@ -26,5 +27,6 @@ data class ReportEntity(
     val typeId: Long,
     val title: String,
     val description: String,
-    val reportDate: Long
+    val reportDate: Long,
+    val deletedAt: Long? = null
 )

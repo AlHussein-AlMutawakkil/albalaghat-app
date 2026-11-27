@@ -18,13 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.MyLocation
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,7 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -84,11 +79,7 @@ import org.osmdroid.views.overlay.Marker
 fun ReportsMapTab(
     reportsWithLocations: List<ReportWithDetails>,
     reportsWithoutLocationCount: Int,
-    searchQuery: String,
-    hasActiveFilter: Boolean,
     hasLocationPermission: Boolean,
-    onSearchQueryChange: (String) -> Unit,
-    onOpenFilterSheet: () -> Unit,
     onRequestMyLocation: ((GeoPoint?) -> Unit) -> Unit,
     onOpenReport: (Long) -> Unit,
     onViewReportsWithoutLocation: () -> Unit,
@@ -165,11 +156,21 @@ fun ReportsMapTab(
                     zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
                     controller.setZoom(12.0)
                     controller.setCenter(OsmdroidSupport.defaultGeoPoint())
+                    setOnTouchListener { v, event ->
+                        when (event.action) {
+                            android.view.MotionEvent.ACTION_DOWN -> v.parent?.requestDisallowInterceptTouchEvent(true)
+                            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> v.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                        false
+                    }
                     addMapListener(object : MapListener {
                         override fun onScroll(event: ScrollEvent?): Boolean = false
 
                         override fun onZoom(event: ZoomEvent?): Boolean {
-                            currentZoom = zoomLevelDouble
+                            val newZoom = zoomLevelDouble
+                            if (kotlin.math.abs(newZoom - currentZoom) >= 0.4) {
+                                currentZoom = newZoom
+                            }
                             return false
                         }
                     })
@@ -216,89 +217,6 @@ fun ReportsMapTab(
         DisposableEffect(Unit) {
             onDispose {
                 mapViewRef?.onDetach()
-            }
-        }
-
-        // Floating white capsule search bar at top
-        Surface(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(horizontal = 12.dp, vertical = 12.dp)
-                .fillMaxWidth()
-                .height(48.dp),
-            shape = CircleShape,
-            color = BalaghatTheme.colors.card,
-            shadowElevation = 3.dp
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Search,
-                    contentDescription = null,
-                    tint = BalaghatTheme.colors.secondaryText,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (searchQuery.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.hint_search_reports),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = BalaghatTheme.colors.secondaryText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            color = BalaghatTheme.colors.primaryText
-                        ),
-                        cursorBrush = SolidColor(BalaghatTheme.colors.accent),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(
-                        onClick = { onSearchQueryChange("") },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = null,
-                            tint = BalaghatTheme.colors.secondaryText,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = onOpenFilterSheet,
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Box {
-                        Icon(
-                            imageVector = Icons.Outlined.Tune,
-                            contentDescription = stringResource(R.string.action_filter),
-                            tint = BalaghatTheme.colors.primaryText,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        if (hasActiveFilter) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(BalaghatTheme.colors.accent)
-                            )
-                        }
-                    }
-                }
             }
         }
 
@@ -406,8 +324,9 @@ fun ReportsMapTab(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
+                val untitledLabel = stringResource(R.string.untitled_report)
                 Text(
-                    text = pin.reportDetails.report.title,
+                    text = pin.reportDetails.report.displayTitle(untitledLabel),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = BalaghatTheme.colors.primaryText
                 )

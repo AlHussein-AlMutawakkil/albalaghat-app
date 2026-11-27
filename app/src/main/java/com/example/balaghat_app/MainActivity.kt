@@ -8,15 +8,22 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.os.LocaleListCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.balaghat_app.domain.model.ThemeMode
 import com.example.balaghat_app.ui.MainViewModel
 import com.example.balaghat_app.ui.navigation.BalaghatAppRoot
+import com.example.balaghat_app.ui.screens.lock.AppLockOverlayScreen
 import com.example.balaghat_app.ui.theme.BalaghatTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -31,6 +38,27 @@ class MainActivity : AppCompatActivity() {
 
         setContent {
             val preferences by mainViewModel.preferences.collectAsStateWithLifecycle()
+            val isLocked by mainViewModel.isLocked.collectAsStateWithLifecycle()
+            val isReady by mainViewModel.isReady.collectAsStateWithLifecycle()
+            val lifecycleOwner = LocalLifecycleOwner.current
+
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_STOP -> {
+                            if (!isChangingConfigurations) {
+                                mainViewModel.onAppBackgrounded()
+                            }
+                        }
+                        Lifecycle.Event.ON_START -> {
+                            mainViewModel.onAppForegrounded()
+                        }
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
 
             LaunchedEffect(preferences.language) {
                 val desiredLocales = LocaleListCompat.forLanguageTags(preferences.language.tag)
@@ -65,7 +93,22 @@ class MainActivity : AppCompatActivity() {
                 themeMode = preferences.themeMode,
                 language = preferences.language
             ) {
-                BalaghatAppRoot()
+                Box(
+                    modifier = androidx.compose.ui.Modifier
+                        .fillMaxSize()
+                        .background(BalaghatTheme.colors.background)
+                ) {
+                    if (isReady) {
+                        BalaghatAppRoot()
+                        if (isLocked) {
+                            AppLockOverlayScreen(
+                                lockMode = preferences.appLockMode,
+                                onVerifyPassword = mainViewModel::verifyPassword,
+                                onUnlocked = mainViewModel::unlock
+                            )
+                        }
+                    }
+                }
             }
         }
     }

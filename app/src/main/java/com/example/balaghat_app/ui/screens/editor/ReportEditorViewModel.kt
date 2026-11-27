@@ -364,13 +364,9 @@ class ReportEditorViewModel @Inject constructor(
         }
     }
 
-    fun saveReport(onValidationFailed: () -> Unit, onSaved: (Long) -> Unit) {
+    fun saveReport(onSaved: (Long) -> Unit) {
         val current = _uiState.value
         val trimmedTitle = current.title.trim()
-        if (trimmedTitle.isBlank()) {
-            onValidationFailed()
-            return
-        }
         if (current.isSaving) return
 
         viewModelScope.launch {

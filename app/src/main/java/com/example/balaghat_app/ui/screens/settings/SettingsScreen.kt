@@ -1,20 +1,23 @@
 package com.example.balaghat_app.ui.screens.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Backup
-import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.DateRange
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -24,31 +27,33 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.balaghat_app.R
 import com.example.balaghat_app.domain.model.AppLanguage
+import com.example.balaghat_app.domain.model.AppLockMode
 import com.example.balaghat_app.domain.model.ThemeMode
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.components.OneUiCard
-import com.example.balaghat_app.ui.components.OneUiCollapsibleHeader
 import com.example.balaghat_app.ui.components.OneUiDivider
 import com.example.balaghat_app.ui.components.OneUiListRow
 import com.example.balaghat_app.ui.components.OneUiTopBar
+import com.example.balaghat_app.ui.theme.BalaghatTheme
 import java.util.Locale
 
 @Composable
 fun SettingsScreen(
+    onBack: () -> Unit,
     onOpenTypes: () -> Unit,
-    onOpenTheme: () -> Unit,
-    onOpenLanguage: () -> Unit,
     onOpenWeekStart: () -> Unit,
     onOpenBackup: () -> Unit,
+    onOpenTrash: () -> Unit,
+    onOpenTheme: () -> Unit,
+    onOpenLanguage: () -> Unit,
+    onOpenPermissions: () -> Unit,
+    onOpenAppLock: () -> Unit,
     onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
-    val listState = rememberLazyListState()
-    val showCompactTitle by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 90 }
-    }
+    val trashedReports by viewModel.trashedReports.collectAsStateWithLifecycle()
 
     val themeLabel = when (preferences.themeMode) {
         ThemeMode.SYSTEM -> stringResource(R.string.theme_system)
@@ -61,6 +66,13 @@ fun SettingsScreen(
         AppLanguage.ENGLISH -> stringResource(R.string.language_english)
     }
 
+    val lockLabel = when (preferences.appLockMode) {
+        AppLockMode.DISABLED -> stringResource(R.string.lock_disabled)
+        AppLockMode.BIOMETRIC_ONLY -> stringResource(R.string.lock_biometric_only)
+        AppLockMode.PASSWORD_ONLY -> stringResource(R.string.lock_password_only)
+        AppLockMode.BIOMETRIC_AND_PASSWORD -> stringResource(R.string.lock_biometric_and_password)
+    }
+
     val locale = remember(preferences.language) {
         Locale.forLanguageTag(preferences.language.tag)
     }
@@ -68,64 +80,112 @@ fun SettingsScreen(
         DateTimeUtils.dayFullName(preferences.weekStartDay, locale)
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(BalaghatTheme.colors.background)
+            .navigationBarsPadding()
+    ) {
         OneUiTopBar(
             title = stringResource(R.string.title_settings),
-            showTitle = showCompactTitle
+            showBack = true,
+            onBackClick = onBack,
+            showTitle = true
         )
+
         LazyColumn(
-            state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 96.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Top group: Types & Start of week
             item {
-                OneUiCollapsibleHeader(
-                    title = stringResource(R.string.title_settings),
-                    listState = listState
-                )
-            }
-            item {
-                OneUiCard {
+                OneUiCard(contentPaddingVertical = 2.dp) {
                     OneUiListRow(
                         title = stringResource(R.string.settings_types),
-                        leadingIcon = Icons.Outlined.Category,
+                        leadingIcon = Icons.Filled.Category,
+                        showChevron = false,
                         onClick = onOpenTypes
                     )
                     OneUiDivider()
                     OneUiListRow(
+                        title = stringResource(R.string.settings_week_start),
+                        trailingText = weekStartLabel,
+                        leadingIcon = Icons.Filled.DateRange,
+                        showChevron = false,
+                        onClick = onOpenWeekStart
+                    )
+                }
+            }
+
+            // Middle group: Backup & Trash
+            item {
+                OneUiCard(contentPaddingVertical = 2.dp) {
+                    OneUiListRow(
+                        title = stringResource(R.string.settings_backup),
+                        leadingIcon = Icons.Filled.Backup,
+                        showChevron = false,
+                        onClick = onOpenBackup
+                    )
+                    OneUiDivider()
+                    OneUiListRow(
+                        title = stringResource(R.string.settings_trash),
+                        trailingText = if (trashedReports.isNotEmpty()) trashedReports.size.toString() else null,
+                        leadingIcon = Icons.Filled.Delete,
+                        showChevron = false,
+                        onClick = onOpenTrash
+                    )
+                }
+            }
+
+            // Card 3: Appearance & Language
+            item {
+                OneUiCard(contentPaddingVertical = 2.dp) {
+                    OneUiListRow(
                         title = stringResource(R.string.settings_theme),
                         trailingText = themeLabel,
-                        leadingIcon = Icons.Outlined.Palette,
+                        leadingIcon = Icons.Filled.Brightness6,
+                        showChevron = false,
                         onClick = onOpenTheme
                     )
                     OneUiDivider()
                     OneUiListRow(
                         title = stringResource(R.string.settings_language),
                         trailingText = languageLabel,
-                        leadingIcon = Icons.Outlined.Language,
+                        leadingIcon = Icons.Filled.Language,
+                        showChevron = false,
                         onClick = onOpenLanguage
-                    )
-                    OneUiDivider()
-                    OneUiListRow(
-                        title = stringResource(R.string.settings_week_start),
-                        trailingText = weekStartLabel,
-                        leadingIcon = Icons.Outlined.DateRange,
-                        onClick = onOpenWeekStart
                     )
                 }
             }
+
+            // Card 4: Permissions & App Lock (together in one card)
             item {
-                OneUiCard {
+                OneUiCard(contentPaddingVertical = 2.dp) {
                     OneUiListRow(
-                        title = stringResource(R.string.settings_backup),
-                        leadingIcon = Icons.Outlined.Backup,
-                        onClick = onOpenBackup
+                        title = stringResource(R.string.settings_permissions),
+                        leadingIcon = Icons.Filled.Shield,
+                        showChevron = false,
+                        onClick = onOpenPermissions
                     )
                     OneUiDivider()
                     OneUiListRow(
+                        title = stringResource(R.string.settings_app_lock),
+                        trailingText = lockLabel,
+                        leadingIcon = Icons.Filled.Lock,
+                        showChevron = false,
+                        onClick = onOpenAppLock
+                    )
+                }
+            }
+
+            // Card 5: About (isolated in its own card)
+            item {
+                OneUiCard(contentPaddingVertical = 2.dp) {
+                    OneUiListRow(
                         title = stringResource(R.string.settings_about),
-                        leadingIcon = Icons.Outlined.Info,
+                        leadingIcon = Icons.Filled.Info,
+                        showChevron = false,
                         onClick = onOpenAbout
                     )
                 }

@@ -5,8 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.balaghat_app.data.backup.BackupManager
 import com.example.balaghat_app.domain.model.AppLanguage
+import com.example.balaghat_app.domain.model.AppLockMode
 import com.example.balaghat_app.domain.model.AppPreferences
+import com.example.balaghat_app.domain.model.AutoLockTimeout
 import com.example.balaghat_app.domain.model.ReportType
+import com.example.balaghat_app.domain.model.ReportWithDetails
 import com.example.balaghat_app.domain.model.ThemeMode
 import com.example.balaghat_app.domain.repository.DeleteTypeResult
 import com.example.balaghat_app.domain.repository.PreferencesRepository
@@ -32,7 +35,7 @@ data class TypeWithUsage(
 class SettingsViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     private val typeRepository: TypeRepository,
-    reportRepository: ReportRepository,
+    private val reportRepository: ReportRepository,
     private val backupManager: BackupManager
 ) : ViewModel() {
 
@@ -60,6 +63,13 @@ class SettingsViewModel @Inject constructor(
         initialValue = emptyList()
     )
 
+    val trashedReports: StateFlow<List<ReportWithDetails>> = reportRepository.observeTrashedReports()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = emptyList()
+        )
+
     private val _isBackupBusy = MutableStateFlow(false)
     val isBackupBusy: StateFlow<Boolean> = _isBackupBusy.asStateFlow()
 
@@ -78,6 +88,34 @@ class SettingsViewModel @Inject constructor(
     fun setWeekStartDay(day: DayOfWeek) {
         viewModelScope.launch {
             preferencesRepository.setWeekStartDay(day)
+        }
+    }
+
+    fun setAppLockMode(mode: AppLockMode) {
+        viewModelScope.launch {
+            preferencesRepository.setAppLockMode(mode)
+        }
+    }
+
+    fun setAutoLockTimeout(timeout: AutoLockTimeout) {
+        viewModelScope.launch {
+            preferencesRepository.setAutoLockTimeout(timeout)
+        }
+    }
+
+    fun setPasswordAndMode(password: String, mode: AppLockMode? = null, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            preferencesRepository.setPassword(password)
+            if (mode != null) {
+                preferencesRepository.setAppLockMode(mode)
+            }
+            onDone()
+        }
+    }
+
+    fun verifyPassword(password: String, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            onResult(preferencesRepository.verifyPassword(password))
         }
     }
 
@@ -115,6 +153,27 @@ class SettingsViewModel @Inject constructor(
     fun reassignAndDeleteType(oldTypeId: Long, targetTypeId: Long, onDone: () -> Unit) {
         viewModelScope.launch {
             typeRepository.reassignAndDeleteType(oldTypeId, targetTypeId)
+            onDone()
+        }
+    }
+
+    fun restoreFromTrash(reportId: Long, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            reportRepository.restoreReport(reportId)
+            onDone()
+        }
+    }
+
+    fun permanentlyDeleteFromTrash(reportId: Long, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            reportRepository.permanentlyDeleteReport(reportId)
+            onDone()
+        }
+    }
+
+    fun emptyTrash(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            reportRepository.emptyTrash()
             onDone()
         }
     }

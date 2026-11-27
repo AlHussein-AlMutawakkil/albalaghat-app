@@ -30,7 +30,7 @@ val LightBalaghatColors = BalaghatColors(
     primaryText = Color(0xFF1A1A1A),
     secondaryText = Color(0xFF8A8A8A),
     divider = Color(0xFFE8E8E8),
-    accent = Color(0xFF1A2BD6),
+    accent = Color(0xFF1A1A1A),
     onAccent = Color(0xFFFFFFFF),
     tabContainer = Color(0xFFEDEDED),
     selectedTabSurface = Color(0xFFFFFFFF),
@@ -49,8 +49,8 @@ val DarkBalaghatColors = BalaghatColors(
     primaryText = Color(0xFFFFFFFF),
     secondaryText = Color(0xFF8A8A8A),
     divider = Color(0xFF2C2C2C),
-    accent = Color(0xFF1A2BD6),
-    onAccent = Color(0xFFFFFFFF),
+    accent = Color(0xFFFFFFFF),
+    onAccent = Color(0xFF1A1A1A),
     tabContainer = Color(0xFF1E1E1E),
     selectedTabSurface = Color(0xFF323232),
     switchCheckedTrack = Color(0xFFFFFFFF),
@@ -63,16 +63,16 @@ val DarkBalaghatColors = BalaghatColors(
 )
 
 /**
- * Monochrome blue-and-gray palette used for charts and optional type tags.
+ * Pure monochromatic gray-and-black scale used for charts and statistical categories.
  */
 val ChartSeriesPalette = listOf(
-    Color(0xFF1A2BD6),
-    Color(0xFF4F5EE4),
-    Color(0xFF8691EF),
     Color(0xFF1A1A1A),
-    Color(0xFF5A5A5A),
-    Color(0xFF8A8A8A),
-    Color(0xFFB5B5B5)
+    Color(0xFF3E3E3E),
+    Color(0xFF626262),
+    Color(0xFF868686),
+    Color(0xFFAAAAAA),
+    Color(0xFFCCCCCC),
+    Color(0xFFE5E5E5)
 )
 
 val LocalBalaghatColors = staticCompositionLocalOf { LightBalaghatColors }

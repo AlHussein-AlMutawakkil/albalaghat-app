@@ -38,7 +38,7 @@ class BackupManager @Inject constructor(
 
     suspend fun exportBackup(destinationUri: Uri): Int = withContext(Dispatchers.IO) {
         val types = typeDao.getAll()
-        val fullReports = reportDao.observeAll().first()
+        val fullReports = reportDao.observeAllIncludingTrashed().first()
 
         val payload = BackupPayload(
             types = types.map { t ->
@@ -50,7 +50,8 @@ class BackupManager @Inject constructor(
                     typeId = r.report.typeId,
                     title = r.report.title,
                     description = r.report.description,
-                    reportDate = r.report.reportDate
+                    reportDate = r.report.reportDate,
+                    deletedAt = r.report.deletedAt
                 )
             },
             locations = fullReports.flatMap { r ->
@@ -173,7 +174,8 @@ class BackupManager @Inject constructor(
                             typeId = r.typeId,
                             title = r.title,
                             description = r.description,
-                            reportDate = r.reportDate
+                            reportDate = r.reportDate,
+                            deletedAt = r.deletedAt
                         )
                     )
                 }

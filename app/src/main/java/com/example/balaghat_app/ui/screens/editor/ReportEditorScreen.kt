@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -33,10 +32,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AttachFile
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
@@ -49,6 +48,8 @@ import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -102,6 +103,7 @@ import com.example.balaghat_app.ui.components.OneUiDivider
 import com.example.balaghat_app.ui.components.OneUiListRow
 import com.example.balaghat_app.ui.components.OneUiSelectionRow
 import com.example.balaghat_app.ui.components.OneUiTimePickerDialog
+import com.example.balaghat_app.ui.components.OneUiTopBar
 import com.example.balaghat_app.ui.components.performDeleteHaptic
 import com.example.balaghat_app.ui.components.performLightConfirmHaptic
 import com.example.balaghat_app.ui.map.MapLocationPickerDialog
@@ -145,7 +147,6 @@ fun ReportEditorScreen(
     var pendingLocationForMapCallback by remember { mutableStateOf<((GeoPoint) -> Unit)?>(null) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
 
-    val titleRequiredMsg = stringResource(R.string.error_title_required)
     val typeNameRequiredMsg = stringResource(R.string.error_type_name_required)
     val cameraDeniedMsg = stringResource(R.string.error_camera_denied)
     val locationDeniedMsg = stringResource(R.string.error_location_denied)
@@ -314,28 +315,6 @@ fun ReportEditorScreen(
                             )
                         }
                     }
-
-                    IconButton(
-                        enabled = !uiState.isSaving,
-                        onClick = {
-                            viewModel.saveReport(
-                                onValidationFailed = {
-                                    scope.launch { snackbarHostState.showSnackbar(titleRequiredMsg) }
-                                },
-                                onSaved = { savedId ->
-                                    view.performLightConfirmHaptic()
-                                    onSaved(savedId)
-                                }
-                            )
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Check,
-                            contentDescription = stringResource(R.string.action_save),
-                            tint = BalaghatTheme.colors.primaryText,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
                 }
             }
         }
@@ -355,95 +334,102 @@ fun ReportEditorScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
                 .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 8.dp)
-            ) {
-                IconButton(
-                    onClick = attemptClose,
-                    modifier = Modifier.align(Alignment.CenterStart)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.action_close),
-                        tint = BalaghatTheme.colors.secondaryText
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { showDatePicker = true }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            OneUiTopBar(
+                title = "",
+                showBack = true,
+                onBackClick = attemptClose,
+                titleContent = {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showDatePicker = true }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
                             text = DateTimeUtils.formatDate(uiState.selectedDate),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Medium
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold
                             ),
                             color = BalaghatTheme.colors.primaryText
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(92.dp)
-                                .height(1.2.dp)
-                                .background(BalaghatTheme.colors.primaryText)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = DateTimeUtils.formatTime(uiState.selectedTime),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = BalaghatTheme.colors.secondaryText
                         )
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = DateTimeUtils.formatTime(uiState.selectedTime),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = BalaghatTheme.colors.secondaryText
-                    )
-                }
-
-                if (uiState.isEditMode) {
-                    Box(modifier = Modifier.align(Alignment.CenterEnd)) {
-                        IconButton(onClick = { showMoreMenu = true }) {
-                            Icon(
-                                imageVector = Icons.Outlined.MoreVert,
-                                contentDescription = stringResource(R.string.action_more),
-                                tint = BalaghatTheme.colors.secondaryText
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showMoreMenu,
-                            onDismissRequest = { showMoreMenu = false },
-                            containerColor = BalaghatTheme.colors.card
-                        ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.action_delete),
-                                        color = BalaghatTheme.colors.primaryText
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.DeleteOutline,
-                                        contentDescription = null,
-                                        tint = BalaghatTheme.colors.primaryText
-                                    )
-                                },
-                                onClick = {
-                                    showMoreMenu = false
-                                    showDeleteDialog = true
-                                }
-                            )
+                },
+                actions = {
+                    if (uiState.isEditMode) {
+                        Box {
+                            IconButton(onClick = { showMoreMenu = true }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.MoreVert,
+                                    contentDescription = stringResource(R.string.action_more),
+                                    tint = BalaghatTheme.colors.secondaryText
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showMoreMenu,
+                                onDismissRequest = { showMoreMenu = false },
+                                containerColor = BalaghatTheme.colors.card
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.action_delete),
+                                            color = BalaghatTheme.colors.primaryText
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = null,
+                                            tint = BalaghatTheme.colors.primaryText
+                                        )
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showDeleteDialog = true
+                                    }
+                                )
+                            }
                         }
                     }
+
+                    Button(
+                        enabled = !uiState.isSaving,
+                        onClick = {
+                            viewModel.saveReport(
+                                onSaved = { savedId ->
+                                    view.performLightConfirmHaptic()
+                                    onSaved(savedId)
+                                }
+                            )
+                        },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BalaghatTheme.colors.accent,
+                            contentColor = BalaghatTheme.colors.onAccent
+                        ),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .height(36.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_save),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        )
+                    }
                 }
-            }
+            )
 
             Column(
                 modifier = Modifier
@@ -896,13 +882,13 @@ fun ReportEditorScreen(
             containerColor = BalaghatTheme.colors.card,
             title = {
                 Text(
-                    text = stringResource(R.string.dialog_delete_report_title),
+                    text = stringResource(R.string.dialog_move_to_trash_title),
                     color = BalaghatTheme.colors.primaryText
                 )
             },
             text = {
                 Text(
-                    text = stringResource(R.string.dialog_delete_report_message),
+                    text = stringResource(R.string.dialog_move_to_trash_message),
                     color = BalaghatTheme.colors.secondaryText
                 )
             },

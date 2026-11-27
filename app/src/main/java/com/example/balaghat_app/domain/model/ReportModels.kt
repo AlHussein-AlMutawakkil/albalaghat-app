@@ -38,8 +38,14 @@ data class Report(
     val typeId: Long,
     val title: String,
     val description: String,
-    val reportDate: Long
-)
+    val reportDate: Long,
+    val deletedAt: Long? = null
+) {
+    fun displayTitle(fallback: String): String =
+        title.trim().ifBlank {
+            description.lineSequence().firstOrNull()?.trim()?.take(60).orEmpty()
+        }.ifBlank { fallback }
+}
 
 data class ReportWithDetails(
     val report: Report,
@@ -88,10 +94,27 @@ enum class AppLanguage(val tag: String) {
     }
 }
 
+enum class AppLockMode {
+    DISABLED,
+    BIOMETRIC_ONLY,
+    PASSWORD_ONLY,
+    BIOMETRIC_AND_PASSWORD
+}
+
+enum class AutoLockTimeout(val durationMillis: Long) {
+    IMMEDIATE(0L),
+    ONE_MINUTE(60_000L),
+    FIVE_MINUTES(300_000L),
+    FIFTEEN_MINUTES(900_000L)
+}
+
 data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val language: AppLanguage = AppLanguage.ARABIC,
-    val weekStartDay: DayOfWeek = DayOfWeek.SATURDAY
+    val weekStartDay: DayOfWeek = DayOfWeek.SATURDAY,
+    val appLockMode: AppLockMode = AppLockMode.DISABLED,
+    val autoLockTimeout: AutoLockTimeout = AutoLockTimeout.IMMEDIATE,
+    val hasPassword: Boolean = false
 )
 
 enum class StatsPeriod {

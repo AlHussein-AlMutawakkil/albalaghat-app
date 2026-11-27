@@ -1,5 +1,6 @@
 package com.example.balaghat_app.ui.screens.reports
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -12,13 +13,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,6 +41,7 @@ import com.example.balaghat_app.domain.model.ReportFilter
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.components.OneUiCapsuleTabs
+import com.example.balaghat_app.ui.components.OneUiTopBar
 import com.example.balaghat_app.ui.theme.BalaghatTheme
 import java.time.LocalDate
 import java.util.Locale
@@ -46,6 +49,7 @@ import java.util.Locale
 @Composable
 fun ReportsScreen(
     viewModel: ReportsViewModel,
+    onOpenSettings: () -> Unit,
     onOpenReport: (Long) -> Unit,
     onCreateReportForDate: (LocalDate) -> Unit,
     modifier: Modifier = Modifier
@@ -74,11 +78,36 @@ fun ReportsScreen(
     )
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(top = 12.dp)
+        modifier = modifier.fillMaxSize()
     ) {
+        OneUiTopBar(
+            title = stringResource(R.string.title_reports),
+            showMenu = true,
+            onMenuClick = onOpenSettings,
+            centerTitle = true,
+            actions = {
+                IconButton(onClick = { showSearchFilterSheet = true }) {
+                    Box {
+                        Icon(
+                            imageVector = Icons.Outlined.FilterAlt,
+                            contentDescription = stringResource(R.string.action_filter),
+                            tint = BalaghatTheme.colors.primaryText,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        if (filter.isActive) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(BalaghatTheme.colors.accent)
+                            )
+                        }
+                    }
+                }
+            }
+        )
+
         OneUiCapsuleTabs(
             tabs = tabTitles,
             selectedIndex = selectedTab,
@@ -108,7 +137,6 @@ fun ReportsScreen(
                         weekStartDay = preferences.weekStartDay,
                         locale = locale,
                         onSelectDate = viewModel::selectDate,
-                        onOpenSearchFilter = { showSearchFilterSheet = true },
                         onOpenReport = onOpenReport
                     )
                 }
@@ -130,11 +158,7 @@ fun ReportsScreen(
                     ReportsMapTab(
                         reportsWithLocations = mapReports,
                         reportsWithoutLocationCount = reportsWithoutLocationCount,
-                        searchQuery = filter.query,
-                        hasActiveFilter = filter.isActive,
                         hasLocationPermission = viewModel.hasLocationPermission(),
-                        onSearchQueryChange = viewModel::updateSearchQuery,
-                        onOpenFilterSheet = { showSearchFilterSheet = true },
                         onRequestMyLocation = viewModel::fetchCurrentPoint,
                         onOpenReport = onOpenReport,
                         onViewReportsWithoutLocation = {

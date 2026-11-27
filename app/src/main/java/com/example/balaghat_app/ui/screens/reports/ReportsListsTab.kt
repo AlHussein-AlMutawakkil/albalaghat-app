@@ -25,14 +25,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -85,7 +80,6 @@ fun ReportsListsTab(
     weekStartDay: DayOfWeek,
     locale: Locale,
     onSelectDate: (LocalDate) -> Unit,
-    onOpenSearchFilter: () -> Unit,
     onOpenReport: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -116,41 +110,12 @@ fun ReportsListsTab(
             .background(BalaghatTheme.colors.card)
             .animateContentSize()
     ) {
-        // Corner three-dots menu (top-left in RTL)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box {
-                IconButton(onClick = onOpenSearchFilter) {
-                    Icon(
-                        imageVector = Icons.Outlined.MoreHoriz,
-                        contentDescription = stringResource(R.string.label_search_and_filter),
-                        tint = BalaghatTheme.colors.secondaryText
-                    )
-                }
-                if (filter.isActive) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 10.dp, end = 10.dp)
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(BalaghatTheme.colors.accent)
-                    )
-                }
-            }
-        }
-
         // Centered date between two hairline gray lines (Screenshots 1 & 4)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { isCalendarExpanded = !isCalendarExpanded }
-                .padding(vertical = 8.dp),
+                .padding(top = 10.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             HorizontalDivider(
@@ -335,8 +300,9 @@ fun DailyNoteReportItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            val untitledLabel = stringResource(R.string.untitled_report)
             Text(
-                text = item.report.title,
+                text = item.report.displayTitle(untitledLabel),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = BalaghatTheme.colors.primaryText,
                 maxLines = 1,

@@ -19,13 +19,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -52,7 +56,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.balaghat_app.BuildConfig
 import com.example.balaghat_app.R
 import com.example.balaghat_app.domain.model.AppLanguage
 import com.example.balaghat_app.domain.model.ReportType
@@ -251,33 +254,71 @@ fun TypesManagementScreen(
                                                     .clip(CircleShape)
                                                     .background(Color(entry.type.color.toInt()))
                                             )
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
                                         }
-                                        IconButton(onClick = { editingType = entry.type }) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Edit,
-                                                contentDescription = stringResource(R.string.action_edit),
-                                                tint = BalaghatTheme.colors.primaryText,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                if (typesWithUsage.size <= 1) {
-                                                    scope.launch {
-                                                        snackbarHostState.showSnackbar(lastTypeError)
-                                                    }
-                                                } else {
-                                                    deletingType = entry
-                                                }
+                                        var menuExpanded by remember { mutableStateOf(false) }
+                                        Box {
+                                            IconButton(onClick = { menuExpanded = true }) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.MoreVert,
+                                                    contentDescription = stringResource(R.string.action_more),
+                                                    tint = BalaghatTheme.colors.secondaryText,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
                                             }
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.DeleteOutline,
-                                                contentDescription = stringResource(R.string.action_delete),
-                                                tint = BalaghatTheme.colors.secondaryText,
-                                                modifier = Modifier.size(20.dp)
-                                            )
+                                            DropdownMenu(
+                                                expanded = menuExpanded,
+                                                onDismissRequest = { menuExpanded = false },
+                                                containerColor = BalaghatTheme.colors.card,
+                                                shape = RoundedCornerShape(16.dp)
+                                            ) {
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            text = stringResource(R.string.action_edit),
+                                                            color = BalaghatTheme.colors.primaryText
+                                                        )
+                                                    },
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.Edit,
+                                                            contentDescription = null,
+                                                            tint = BalaghatTheme.colors.primaryText,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        menuExpanded = false
+                                                        editingType = entry.type
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            text = stringResource(R.string.action_delete),
+                                                            color = BalaghatTheme.colors.primaryText
+                                                        )
+                                                    },
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.DeleteOutline,
+                                                            contentDescription = null,
+                                                            tint = BalaghatTheme.colors.secondaryText,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        menuExpanded = false
+                                                        if (typesWithUsage.size <= 1) {
+                                                            scope.launch {
+                                                                snackbarHostState.showSnackbar(lastTypeError)
+                                                            }
+                                                        } else {
+                                                            deletingType = entry
+                                                        }
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -651,37 +692,5 @@ fun BackupRestoreScreen(
                 }
             }
         )
-    }
-}
-
-@Composable
-fun AboutScreen(
-    onBack: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(BalaghatTheme.colors.background)
-            .navigationBarsPadding()
-    ) {
-        OneUiTopBar(
-            title = stringResource(R.string.settings_about),
-            showBack = true,
-            onBackClick = onBack
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        OneUiCard {
-            OneUiListRow(
-                title = stringResource(R.string.app_name),
-                trailingText = BuildConfig.VERSION_NAME,
-                showChevron = false
-            )
-            OneUiDivider()
-            OneUiListRow(
-                title = stringResource(R.string.settings_about_privacy),
-                subtitle = stringResource(R.string.settings_about_privacy_desc),
-                showChevron = false
-            )
-        }
     }
 }

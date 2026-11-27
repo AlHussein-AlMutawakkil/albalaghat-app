@@ -101,6 +101,9 @@ class ReportRepositoryImpl @Inject constructor(
     override fun observeAllReports(): Flow<List<ReportWithDetails>> =
         reportDao.observeAll().map { list -> list.map { it.toDomain() } }
 
+    override fun observeTrashedReports(): Flow<List<ReportWithDetails>> =
+        reportDao.observeTrashed().map { list -> list.map { it.toDomain() } }
+
     override suspend fun saveReport(
         report: Report,
         locations: List<ReportLocation>,
@@ -143,9 +146,26 @@ class ReportRepositoryImpl @Inject constructor(
     }
 
     override suspend fun deleteReport(reportId: Long) {
+        reportDao.softDeleteById(reportId = reportId, deletedAt = System.currentTimeMillis())
+    }
+
+    override suspend fun restoreReport(reportId: Long) {
+        reportDao.restoreById(reportId)
+    }
+
+    override suspend fun permanentlyDeleteReport(reportId: Long) {
         val pathsToDelete = database.withTransaction {
             val paths = attachmentDao.getByReportId(reportId).map { it.filePath }
             reportDao.deleteById(reportId)
+            paths
+        }
+        attachmentStorage.deleteFiles(pathsToDelete)
+    }
+
+    override suspend fun emptyTrash() {
+        val pathsToDelete = database.withTransaction {
+            val paths = reportDao.getTrashedAttachmentPaths()
+            reportDao.deleteAllTrashed()
             paths
         }
         attachmentStorage.deleteFiles(pathsToDelete)

@@ -14,18 +14,19 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ReportDao {
     @Transaction
-    @Query("SELECT * FROM reports WHERE id = :id")
+    @Query("SELECT * FROM reports WHERE id = :id AND deletedAt IS NULL")
     fun observeById(id: Long): Flow<ReportWithRelations?>
 
     @Transaction
-    @Query("SELECT * FROM reports WHERE id = :id")
+    @Query("SELECT * FROM reports WHERE id = :id AND deletedAt IS NULL")
     suspend fun getById(id: Long): ReportWithRelations?
 
     @Transaction
     @Query(
         """
         SELECT * FROM reports
-        WHERE reportDate >= :dayStart AND reportDate <= :dayEnd
+        WHERE deletedAt IS NULL
+          AND reportDate >= :dayStart AND reportDate <= :dayEnd
           AND (:typeId IS NULL OR typeId = :typeId)
           AND (:query = '' OR INSTR(LOWER(title), LOWER(:query)) > 0 OR INSTR(LOWER(description), LOWER(:query)) > 0)
           AND (:onlyWithoutLocation = 0 OR id NOT IN (SELECT DISTINCT reportId FROM locations))
@@ -44,7 +45,8 @@ interface ReportDao {
     @Query(
         """
         SELECT * FROM reports
-        WHERE (:startMillis IS NULL OR reportDate >= :startMillis)
+        WHERE deletedAt IS NULL
+          AND (:startMillis IS NULL OR reportDate >= :startMillis)
           AND (:endMillis IS NULL OR reportDate <= :endMillis)
           AND (:typeId IS NULL OR typeId = :typeId)
           AND (:query = '' OR INSTR(LOWER(title), LOWER(:query)) > 0 OR INSTR(LOWER(description), LOWER(:query)) > 0)
@@ -64,7 +66,8 @@ interface ReportDao {
     @Query(
         """
         SELECT * FROM reports
-        WHERE (:startMillis IS NULL OR reportDate >= :startMillis)
+        WHERE deletedAt IS NULL
+          AND (:startMillis IS NULL OR reportDate >= :startMillis)
           AND (:endMillis IS NULL OR reportDate <= :endMillis)
           AND (:typeId IS NULL OR typeId = :typeId)
           AND (:query = '' OR INSTR(LOWER(title), LOWER(:query)) > 0 OR INSTR(LOWER(description), LOWER(:query)) > 0)
@@ -83,7 +86,8 @@ interface ReportDao {
     @Query(
         """
         SELECT * FROM reports
-        WHERE reportDate >= :rangeStart AND reportDate <= :rangeEnd
+        WHERE deletedAt IS NULL
+          AND reportDate >= :rangeStart AND reportDate <= :rangeEnd
           AND (:typeId IS NULL OR typeId = :typeId)
           AND (:query = '' OR INSTR(LOWER(title), LOWER(:query)) > 0 OR INSTR(LOWER(description), LOWER(:query)) > 0)
         ORDER BY reportDate ASC
@@ -97,15 +101,26 @@ interface ReportDao {
     ): Flow<List<ReportEntity>>
 
     @Transaction
-    @Query("SELECT * FROM reports WHERE id IN (SELECT DISTINCT reportId FROM locations) ORDER BY reportDate DESC")
+    @Query("SELECT * FROM reports WHERE deletedAt IS NULL AND id IN (SELECT DISTINCT reportId FROM locations) ORDER BY reportDate DESC")
     fun observeAllWithLocations(): Flow<List<ReportWithRelations>>
 
-    @Query("SELECT COUNT(*) FROM reports WHERE id NOT IN (SELECT DISTINCT reportId FROM locations)")
+    @Query("SELECT COUNT(*) FROM reports WHERE deletedAt IS NULL AND id NOT IN (SELECT DISTINCT reportId FROM locations)")
     fun observeWithoutLocationCount(): Flow<Int>
 
     @Transaction
-    @Query("SELECT * FROM reports ORDER BY reportDate DESC, id DESC")
+    @Query("SELECT * FROM reports WHERE deletedAt IS NULL ORDER BY reportDate DESC, id DESC")
     fun observeAll(): Flow<List<ReportWithRelations>>
+
+    @Transaction
+    @Query("SELECT * FROM reports ORDER BY reportDate DESC, id DESC")
+    fun observeAllIncludingTrashed(): Flow<List<ReportWithRelations>>
+
+    @Transaction
+    @Query("SELECT * FROM reports WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC, id DESC")
+    fun observeTrashed(): Flow<List<ReportWithRelations>>
+
+    @Query("SELECT filePath FROM attachments WHERE reportId IN (SELECT id FROM reports WHERE deletedAt IS NOT NULL)")
+    suspend fun getTrashedAttachmentPaths(): List<String>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(report: ReportEntity): Long
@@ -113,8 +128,17 @@ interface ReportDao {
     @Update
     suspend fun update(report: ReportEntity)
 
+    @Query("UPDATE reports SET deletedAt = :deletedAt WHERE id = :reportId")
+    suspend fun softDeleteById(reportId: Long, deletedAt: Long)
+
+    @Query("UPDATE reports SET deletedAt = NULL WHERE id = :reportId")
+    suspend fun restoreById(reportId: Long)
+
     @Query("DELETE FROM reports WHERE id = :reportId")
     suspend fun deleteById(reportId: Long)
+
+    @Query("DELETE FROM reports WHERE deletedAt IS NOT NULL")
+    suspend fun deleteAllTrashed()
 
     @Query("UPDATE reports SET typeId = :targetTypeId WHERE typeId = :oldTypeId")
     suspend fun reassignType(oldTypeId: Long, targetTypeId: Long)

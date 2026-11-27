@@ -89,6 +89,10 @@ object OsmdroidSupport {
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(60, 0, 0, 0)
+            style = Paint.Style.FILL
+        }
         val outerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.WHITE
             style = Paint.Style.FILL
@@ -99,8 +103,9 @@ object OsmdroidSupport {
         }
         val cx = sizePx / 2f
         val cy = sizePx / 2f
-        canvas.drawCircle(cx, cy, sizePx * 0.42f, outerPaint)
-        canvas.drawCircle(cx, cy, sizePx * 0.31f, innerPaint)
+        canvas.drawCircle(cx, cy + 1f * density, sizePx * 0.42f, shadowPaint)
+        canvas.drawCircle(cx, cy, sizePx * 0.40f, outerPaint)
+        canvas.drawCircle(cx, cy, sizePx * 0.28f, innerPaint)
         return BitmapDrawable(context.resources, bitmap)
     }
 
@@ -110,6 +115,10 @@ object OsmdroidSupport {
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(70, 0, 0, 0)
+            style = Paint.Style.FILL
+        }
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.WHITE
             style = Paint.Style.FILL
@@ -118,16 +127,18 @@ object OsmdroidSupport {
             color = accentColor
             style = Paint.Style.FILL
         }
+        val isWhiteAccent = accentColor == android.graphics.Color.WHITE
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE
+            color = if (isWhiteAccent) android.graphics.Color.BLACK else android.graphics.Color.WHITE
             textAlign = Paint.Align.CENTER
             textSize = 14f * density
             isFakeBoldText = true
         }
         val cx = sizePx / 2f
         val cy = sizePx / 2f
-        canvas.drawCircle(cx, cy, sizePx * 0.47f, borderPaint)
-        canvas.drawCircle(cx, cy, sizePx * 0.40f, fillPaint)
+        canvas.drawCircle(cx, cy + 1.5f * density, sizePx * 0.46f, shadowPaint)
+        canvas.drawCircle(cx, cy, sizePx * 0.44f, borderPaint)
+        canvas.drawCircle(cx, cy, sizePx * 0.36f, fillPaint)
         val textY = cy - (textPaint.descent() + textPaint.ascent()) / 2f
         canvas.drawText(count.toString(), cx, textY, textPaint)
         return BitmapDrawable(context.resources, bitmap)

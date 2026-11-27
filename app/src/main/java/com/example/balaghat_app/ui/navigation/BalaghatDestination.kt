@@ -11,6 +11,9 @@ object BalaghatRoutes {
     const val SETTINGS_LANGUAGE = "settings_language"
     const val SETTINGS_WEEK_START = "settings_week_start"
     const val SETTINGS_BACKUP = "settings_backup"
+    const val SETTINGS_TRASH = "settings_trash"
+    const val SETTINGS_PERMISSIONS = "settings_permissions"
+    const val SETTINGS_APP_LOCK = "settings_app_lock"
     const val SETTINGS_ABOUT = "settings_about"
 
     const val ARG_REPORT_ID = "reportId"

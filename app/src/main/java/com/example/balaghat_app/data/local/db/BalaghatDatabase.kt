@@ -3,6 +3,7 @@ package com.example.balaghat_app.data.local.db
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.balaghat_app.data.local.db.dao.AttachmentDao
 import com.example.balaghat_app.data.local.db.dao.LocationDao
@@ -20,7 +21,7 @@ import com.example.balaghat_app.data.local.db.entity.ReportTypeEntity
         LocationEntity::class,
         AttachmentEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -34,6 +35,13 @@ abstract class BalaghatDatabase : RoomDatabase() {
         const val DATABASE_NAME = "balaghat.db"
 
         val DEFAULT_TYPE_NAMES = listOf("عام", "صيانة", "شكوى")
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE reports ADD COLUMN deletedAt INTEGER DEFAULT NULL")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_reports_deletedAt ON reports(deletedAt)")
+            }
+        }
 
         val SEED_CALLBACK = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {

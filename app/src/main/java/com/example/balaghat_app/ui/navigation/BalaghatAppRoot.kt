@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,13 +35,16 @@ import com.example.balaghat_app.ui.components.OneUiFab
 import com.example.balaghat_app.ui.screens.detail.ReportDetailScreen
 import com.example.balaghat_app.ui.screens.editor.ReportEditorScreen
 import com.example.balaghat_app.ui.screens.home.HomeScreen
+import com.example.balaghat_app.ui.screens.lock.AppLockSettingsScreen
 import com.example.balaghat_app.ui.screens.reports.ReportsScreen
 import com.example.balaghat_app.ui.screens.reports.ReportsViewModel
 import com.example.balaghat_app.ui.screens.settings.AboutScreen
 import com.example.balaghat_app.ui.screens.settings.BackupRestoreScreen
 import com.example.balaghat_app.ui.screens.settings.LanguageSelectionScreen
+import com.example.balaghat_app.ui.screens.settings.PermissionsScreen
 import com.example.balaghat_app.ui.screens.settings.SettingsScreen
 import com.example.balaghat_app.ui.screens.settings.ThemeSelectionScreen
+import com.example.balaghat_app.ui.screens.settings.TrashScreen
 import com.example.balaghat_app.ui.screens.settings.TypesManagementScreen
 import com.example.balaghat_app.ui.screens.settings.WeekStartSelectionScreen
 import com.example.balaghat_app.ui.theme.BalaghatTheme
@@ -67,18 +69,12 @@ fun BalaghatAppRoot(
             route = BalaghatRoutes.REPORTS,
             labelResId = R.string.nav_reports,
             icon = Icons.Outlined.Description
-        ),
-        BottomNavItem(
-            route = BalaghatRoutes.SETTINGS,
-            labelResId = R.string.nav_settings,
-            icon = Icons.Outlined.Settings
         )
     )
 
     val showBottomBar = currentRoute in setOf(
         BalaghatRoutes.HOME,
-        BalaghatRoutes.REPORTS,
-        BalaghatRoutes.SETTINGS
+        BalaghatRoutes.REPORTS
     )
 
     Scaffold(
@@ -135,6 +131,7 @@ fun BalaghatAppRoot(
             ) {
                 composable(BalaghatRoutes.HOME) {
                     HomeScreen(
+                        onOpenSettings = { navController.navigate(BalaghatRoutes.SETTINGS) },
                         onOpenReportsWithFilter = { filter ->
                             reportsViewModel.applyExternalFilter(filter)
                             navController.navigate(BalaghatRoutes.REPORTS) {
@@ -153,6 +150,7 @@ fun BalaghatAppRoot(
                 composable(BalaghatRoutes.REPORTS) {
                     ReportsScreen(
                         viewModel = reportsViewModel,
+                        onOpenSettings = { navController.navigate(BalaghatRoutes.SETTINGS) },
                         onOpenReport = { reportId ->
                             navController.navigate(BalaghatRoutes.reportDetailRoute(reportId))
                         },
@@ -167,16 +165,29 @@ fun BalaghatAppRoot(
                 }
                 composable(BalaghatRoutes.SETTINGS) {
                     SettingsScreen(
+                        onBack = { navController.popBackStack() },
                         onOpenTypes = { navController.navigate(BalaghatRoutes.SETTINGS_TYPES) },
-                        onOpenTheme = { navController.navigate(BalaghatRoutes.SETTINGS_THEME) },
-                        onOpenLanguage = { navController.navigate(BalaghatRoutes.SETTINGS_LANGUAGE) },
                         onOpenWeekStart = { navController.navigate(BalaghatRoutes.SETTINGS_WEEK_START) },
                         onOpenBackup = { navController.navigate(BalaghatRoutes.SETTINGS_BACKUP) },
+                        onOpenTrash = { navController.navigate(BalaghatRoutes.SETTINGS_TRASH) },
+                        onOpenTheme = { navController.navigate(BalaghatRoutes.SETTINGS_THEME) },
+                        onOpenLanguage = { navController.navigate(BalaghatRoutes.SETTINGS_LANGUAGE) },
+                        onOpenPermissions = { navController.navigate(BalaghatRoutes.SETTINGS_PERMISSIONS) },
+                        onOpenAppLock = { navController.navigate(BalaghatRoutes.SETTINGS_APP_LOCK) },
                         onOpenAbout = { navController.navigate(BalaghatRoutes.SETTINGS_ABOUT) }
                     )
                 }
                 composable(BalaghatRoutes.SETTINGS_TYPES) {
                     TypesManagementScreen(onBack = { navController.popBackStack() })
+                }
+                composable(BalaghatRoutes.SETTINGS_WEEK_START) {
+                    WeekStartSelectionScreen(onBack = { navController.popBackStack() })
+                }
+                composable(BalaghatRoutes.SETTINGS_BACKUP) {
+                    BackupRestoreScreen(onBack = { navController.popBackStack() })
+                }
+                composable(BalaghatRoutes.SETTINGS_TRASH) {
+                    TrashScreen(onBack = { navController.popBackStack() })
                 }
                 composable(BalaghatRoutes.SETTINGS_THEME) {
                     ThemeSelectionScreen(onBack = { navController.popBackStack() })
@@ -184,11 +195,11 @@ fun BalaghatAppRoot(
                 composable(BalaghatRoutes.SETTINGS_LANGUAGE) {
                     LanguageSelectionScreen(onBack = { navController.popBackStack() })
                 }
-                composable(BalaghatRoutes.SETTINGS_WEEK_START) {
-                    WeekStartSelectionScreen(onBack = { navController.popBackStack() })
+                composable(BalaghatRoutes.SETTINGS_PERMISSIONS) {
+                    PermissionsScreen(onBack = { navController.popBackStack() })
                 }
-                composable(BalaghatRoutes.SETTINGS_BACKUP) {
-                    BackupRestoreScreen(onBack = { navController.popBackStack() })
+                composable(BalaghatRoutes.SETTINGS_APP_LOCK) {
+                    AppLockSettingsScreen(onBack = { navController.popBackStack() })
                 }
                 composable(BalaghatRoutes.SETTINGS_ABOUT) {
                     AboutScreen(onBack = { navController.popBackStack() })

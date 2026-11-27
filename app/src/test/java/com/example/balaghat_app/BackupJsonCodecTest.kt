@@ -27,7 +27,8 @@ class BackupJsonCodecTest {
                     typeId = 2L,
                     title = "انقطاع إنارة \"الشارع\" الرئيسي",
                     description = "سطر أول\nسطر ثاني مع \\ شرط",
-                    reportDate = 1795804665881L
+                    reportDate = 1795804665881L,
+                    deletedAt = 1795815000000L
                 )
             ),
             locations = listOf(
@@ -48,6 +49,7 @@ class BackupJsonCodecTest {
         assertEquals(0xFF1A2BD6L, decoded.types[1].color)
         assertEquals(original.reports[0].title, decoded.reports[0].title)
         assertEquals(original.reports[0].description, decoded.reports[0].description)
+        assertEquals(1795815000000L, decoded.reports[0].deletedAt)
         assertEquals(2, decoded.locations.size)
         assertEquals("حي العليا", decoded.locations[0].name)
         assertNull(decoded.locations[1].name)

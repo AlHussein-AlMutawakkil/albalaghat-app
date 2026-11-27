@@ -28,7 +28,8 @@ fun ReportEntity.toDomain(): Report = Report(
     typeId = typeId,
     title = title,
     description = description,
-    reportDate = reportDate
+    reportDate = reportDate,
+    deletedAt = deletedAt
 )
 
 fun Report.toEntity(): ReportEntity = ReportEntity(
@@ -36,7 +37,8 @@ fun Report.toEntity(): ReportEntity = ReportEntity(
     typeId = typeId,
     title = title,
     description = description,
-    reportDate = reportDate
+    reportDate = reportDate,
+    deletedAt = deletedAt
 )
 
 fun LocationEntity.toDomain(): ReportLocation = ReportLocation(

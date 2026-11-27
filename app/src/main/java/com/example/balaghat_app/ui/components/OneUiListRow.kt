@@ -169,7 +169,7 @@ fun OneUiSelectionRow(
             Spacer(modifier = Modifier.width(12.dp))
             Box(
                 modifier = Modifier
-                    .size(22.dp)
+                    .size(16.dp)
                     .clip(CircleShape)
                     .background(BalaghatTheme.colors.selectionCircleFill),
                 contentAlignment = Alignment.Center
@@ -178,7 +178,7 @@ fun OneUiSelectionRow(
                     imageVector = Icons.Outlined.Check,
                     contentDescription = null,
                     tint = BalaghatTheme.colors.selectionCheckTint,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(10.dp)
                 )
             }
         }

@@ -94,6 +94,7 @@ fun ReportDetailScreen(
     val noFileAppMsg = stringResource(R.string.error_no_app_for_file)
     val noMapsAppMsg = stringResource(R.string.error_no_maps_app)
     val shareTitle = stringResource(R.string.action_share)
+    val untitledLabel = stringResource(R.string.untitled_report)
 
     Scaffold(
         containerColor = BalaghatTheme.colors.background,
@@ -175,7 +176,7 @@ fun ReportDetailScreen(
                                 Spacer(modifier = Modifier.height(14.dp))
 
                                 Text(
-                                    text = details.report.title,
+                                    text = details.report.displayTitle(untitledLabel),
                                     style = MaterialTheme.typography.headlineMedium,
                                     color = BalaghatTheme.colors.primaryText
                                 )
@@ -357,7 +358,7 @@ fun ReportDetailScreen(
                                         val imageUris = imagePaths.mapNotNull { path ->
                                             viewModel.createContentUri(path)
                                         }
-                                        val shareIntent = buildShareReportIntent(details, imageUris)
+                                        val shareIntent = buildShareReportIntent(details, imageUris, untitledLabel)
                                         context.startActivity(
                                             Intent.createChooser(
                                                 shareIntent,
@@ -405,13 +406,13 @@ fun ReportDetailScreen(
             containerColor = BalaghatTheme.colors.card,
             title = {
                 Text(
-                    text = stringResource(R.string.dialog_delete_report_title),
+                    text = stringResource(R.string.dialog_move_to_trash_title),
                     color = BalaghatTheme.colors.primaryText
                 )
             },
             text = {
                 Text(
-                    text = stringResource(R.string.dialog_delete_report_message),
+                    text = stringResource(R.string.dialog_move_to_trash_message),
                     color = BalaghatTheme.colors.secondaryText
                 )
             },
@@ -469,10 +470,12 @@ private fun DetailActionButton(
 
 private fun buildShareReportIntent(
     details: ReportWithDetails,
-    imageUris: List<Uri>
+    imageUris: List<Uri>,
+    untitledFallback: String
 ): Intent {
+    val displayTitle = details.report.displayTitle(untitledFallback)
     val text = buildString {
-        appendLine(details.report.title)
+        appendLine(displayTitle)
         appendLine("${details.type.name} · ${DateTimeUtils.formatDate(details.report.reportDate)} ${DateTimeUtils.formatTime(details.report.reportDate)}")
         if (details.locations.isNotEmpty()) {
             val locText = details.locations.joinToString(" | ") { loc ->
@@ -490,13 +493,13 @@ private fun buildShareReportIntent(
     return when {
         imageUris.isEmpty() -> Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, details.report.title)
+            putExtra(Intent.EXTRA_SUBJECT, displayTitle)
             putExtra(Intent.EXTRA_TEXT, text)
         }
 
         imageUris.size == 1 -> Intent(Intent.ACTION_SEND).apply {
             type = "image/*"
-            putExtra(Intent.EXTRA_SUBJECT, details.report.title)
+            putExtra(Intent.EXTRA_SUBJECT, displayTitle)
             putExtra(Intent.EXTRA_TEXT, text)
             putExtra(Intent.EXTRA_STREAM, imageUris.first())
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -504,7 +507,7 @@ private fun buildShareReportIntent(
 
         else -> Intent(Intent.ACTION_SEND_MULTIPLE).apply {
             type = "image/*"
-            putExtra(Intent.EXTRA_SUBJECT, details.report.title)
+            putExtra(Intent.EXTRA_SUBJECT, displayTitle)
             putExtra(Intent.EXTRA_TEXT, text)
             putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(imageUris))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

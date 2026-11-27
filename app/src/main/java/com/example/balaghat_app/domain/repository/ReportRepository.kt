@@ -18,10 +18,14 @@ interface ReportRepository {
     fun observeAllReportsWithLocations(): Flow<List<ReportWithDetails>>
     fun observeReportsWithoutLocationCount(): Flow<Int>
     fun observeAllReports(): Flow<List<ReportWithDetails>>
+    fun observeTrashedReports(): Flow<List<ReportWithDetails>>
     suspend fun saveReport(
         report: Report,
         locations: List<ReportLocation>,
         attachments: List<ReportAttachment>
     ): Long
     suspend fun deleteReport(reportId: Long)
+    suspend fun restoreReport(reportId: Long)
+    suspend fun permanentlyDeleteReport(reportId: Long)
+    suspend fun emptyTrash()
 }

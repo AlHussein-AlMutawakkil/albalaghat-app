@@ -13,7 +13,8 @@ data class BackupReportRecord(
     val typeId: Long,
     val title: String,
     val description: String,
-    val reportDate: Long
+    val reportDate: Long,
+    val deletedAt: Long? = null
 )
 
 data class BackupLocationRecord(
@@ -63,6 +64,7 @@ object BackupJsonCodec {
                 .append(",\"title\":").append(quote(r.title))
                 .append(",\"description\":").append(quote(r.description))
                 .append(",\"reportDate\":").append(r.reportDate)
+                .append(",\"deletedAt\":").append(r.deletedAt?.toString() ?: "null")
                 .append('}')
         }
         append("],\"locations\":[")
@@ -104,7 +106,8 @@ object BackupJsonCodec {
                 typeId = (obj["typeId"] as Number).toLong(),
                 title = obj["title"] as String,
                 description = obj["description"] as? String ?: "",
-                reportDate = (obj["reportDate"] as Number).toLong()
+                reportDate = (obj["reportDate"] as Number).toLong(),
+                deletedAt = (obj["deletedAt"] as? Number)?.toLong()
             )
         }
         val locationsList = asObjectList(root["locations"]).map { obj ->

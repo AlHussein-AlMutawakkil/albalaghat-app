@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,7 +34,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,7 +52,6 @@ import com.example.balaghat_app.domain.model.ReportFilter
 import com.example.balaghat_app.domain.model.StatsPeriod
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.components.OneUiCard
-import com.example.balaghat_app.ui.components.OneUiCollapsibleHeader
 import com.example.balaghat_app.ui.components.OneUiDatePickerSheet
 import com.example.balaghat_app.ui.components.OneUiDivider
 import com.example.balaghat_app.ui.components.OneUiEmptyState
@@ -70,6 +67,7 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
+    onOpenSettings: () -> Unit,
     onOpenReportsWithFilter: (ReportFilter) -> Unit,
     onOpenReportDetail: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -77,11 +75,6 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
-
-    val listState = rememberLazyListState()
-    val showCompactTitle by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 90 }
-    }
 
     var showPeriodMenu by remember { mutableStateOf(false) }
     var showCustomRangeDialog by remember { mutableStateOf(false) }
@@ -98,28 +91,30 @@ fun HomeScreen(
         StatsPeriod.CUSTOM -> stringResource(R.string.period_custom)
     }
 
+    val untitledLabel = stringResource(R.string.untitled_report)
+
     Column(modifier = modifier.fillMaxSize()) {
         OneUiTopBar(
             title = stringResource(R.string.title_statistics),
-            showTitle = showCompactTitle,
+            showMenu = true,
+            onMenuClick = onOpenSettings,
+            showTitle = true,
+            centerTitle = true,
             actions = {
-                if (showCompactTitle) {
-                    PeriodFilterPill(
-                        label = periodLabel,
-                        expanded = showPeriodMenu,
-                        onOpen = { showPeriodMenu = true },
-                        onDismiss = { showPeriodMenu = false },
-                        onSelectPeriod = { period ->
-                            showPeriodMenu = false
-                            if (period == StatsPeriod.CUSTOM) {
-                                showCustomRangeDialog = true
-                            } else {
-                                viewModel.selectPeriod(period)
-                            }
+                PeriodFilterPill(
+                    label = periodLabel,
+                    expanded = showPeriodMenu,
+                    onOpen = { showPeriodMenu = true },
+                    onDismiss = { showPeriodMenu = false },
+                    onSelectPeriod = { period ->
+                        showPeriodMenu = false
+                        if (period == StatsPeriod.CUSTOM) {
+                            showCustomRangeDialog = true
+                        } else {
+                            viewModel.selectPeriod(period)
                         }
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
+                    }
+                )
             }
         )
 
@@ -140,34 +135,10 @@ fun HomeScreen(
             modifier = Modifier.weight(1f)
         ) {
             LazyColumn(
-                state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 96.dp),
+                contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item {
-                    OneUiCollapsibleHeader(
-                        title = stringResource(R.string.title_statistics),
-                        listState = listState,
-                        trailingContent = {
-                            PeriodFilterPill(
-                                label = periodLabel,
-                                expanded = showPeriodMenu && !showCompactTitle,
-                                onOpen = { showPeriodMenu = true },
-                                onDismiss = { showPeriodMenu = false },
-                                onSelectPeriod = { period ->
-                                    showPeriodMenu = false
-                                    if (period == StatsPeriod.CUSTOM) {
-                                        showCustomRangeDialog = true
-                                    } else {
-                                        viewModel.selectPeriod(period)
-                                    }
-                                }
-                            )
-                        }
-                    )
-                }
-
                 // 3 KPI summary cards: Total · This month · Without location
                 item {
                     Row(
@@ -264,7 +235,7 @@ fun HomeScreen(
                         } else {
                             recents.forEachIndexed { index, item ->
                                 OneUiListRow(
-                                    title = item.report.title,
+                                    title = item.report.displayTitle(untitledLabel),
                                     subtitle = item.report.description.ifBlank { null },
                                     trailingText = "${item.type.name} · ${DateTimeUtils.formatDate(item.report.reportDate)}",
                                     leadingIcon = Icons.Outlined.Description,
@@ -350,7 +321,7 @@ private fun PeriodFilterPill(
                 .clickable(onClick = onOpen)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -358,12 +329,12 @@ private fun PeriodFilterPill(
                     style = MaterialTheme.typography.labelLarge,
                     color = BalaghatTheme.colors.primaryText
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(3.dp))
                 Icon(
                     imageVector = Icons.Outlined.KeyboardArrowDown,
                     contentDescription = null,
                     tint = BalaghatTheme.colors.primaryText,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
