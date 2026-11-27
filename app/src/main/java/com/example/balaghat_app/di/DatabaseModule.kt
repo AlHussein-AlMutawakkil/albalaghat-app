@@ -1,0 +1,44 @@
+package com.example.balaghat_app.di
+
+import android.content.Context
+import androidx.room.Room
+import com.example.balaghat_app.data.local.db.BalaghatDatabase
+import com.example.balaghat_app.data.local.db.dao.AttachmentDao
+import com.example.balaghat_app.data.local.db.dao.LocationDao
+import com.example.balaghat_app.data.local.db.dao.ReportDao
+import com.example.balaghat_app.data.local.db.dao.TypeDao
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object DatabaseModule {
+
+    @Provides
+    @Singleton
+    fun provideBalaghatDatabase(
+        @ApplicationContext context: Context
+    ): BalaghatDatabase = Room.databaseBuilder(
+        context,
+        BalaghatDatabase::class.java,
+        BalaghatDatabase.DATABASE_NAME
+    )
+        .addCallback(BalaghatDatabase.SEED_CALLBACK)
+        .build()
+
+    @Provides
+    fun provideTypeDao(database: BalaghatDatabase): TypeDao = database.typeDao()
+
+    @Provides
+    fun provideReportDao(database: BalaghatDatabase): ReportDao = database.reportDao()
+
+    @Provides
+    fun provideLocationDao(database: BalaghatDatabase): LocationDao = database.locationDao()
+
+    @Provides
+    fun provideAttachmentDao(database: BalaghatDatabase): AttachmentDao = database.attachmentDao()
+}

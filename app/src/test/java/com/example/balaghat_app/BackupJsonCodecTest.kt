@@ -1,0 +1,57 @@
+package com.example.balaghat_app
+
+import com.example.balaghat_app.data.backup.BackupAttachmentRecord
+import com.example.balaghat_app.data.backup.BackupJsonCodec
+import com.example.balaghat_app.data.backup.BackupLocationRecord
+import com.example.balaghat_app.data.backup.BackupPayload
+import com.example.balaghat_app.data.backup.BackupReportRecord
+import com.example.balaghat_app.data.backup.BackupTypeRecord
+import com.example.balaghat_app.domain.model.AttachmentKind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class BackupJsonCodecTest {
+
+    @Test
+    fun encodeAndDecode_roundTripsArabicTextLocationsAndAttachments() {
+        val original = BackupPayload(
+            version = 1,
+            types = listOf(
+                BackupTypeRecord(1L, "عام", null),
+                BackupTypeRecord(2L, "صيانة", 0xFF1A2BD6)
+            ),
+            reports = listOf(
+                BackupReportRecord(
+                    id = 10L,
+                    typeId = 2L,
+                    title = "انقطاع إنارة \"الشارع\" الرئيسي",
+                    description = "سطر أول\nسطر ثاني مع \\ شرط",
+                    reportDate = 1795804665881L
+                )
+            ),
+            locations = listOf(
+                BackupLocationRecord(100L, 10L, 24.7136, 46.6753, "حي العليا"),
+                BackupLocationRecord(101L, 10L, 24.7200, 46.6800, null)
+            ),
+            attachments = listOf(
+                BackupAttachmentRecord(200L, 10L, "photo_1.jpg", AttachmentKind.IMAGE),
+                BackupAttachmentRecord(201L, 10L, "doc.pdf", AttachmentKind.FILE)
+            )
+        )
+
+        val encoded = BackupJsonCodec.encode(original)
+        val decoded = BackupJsonCodec.decode(encoded)
+
+        assertEquals(original.types.size, decoded.types.size)
+        assertNull(decoded.types[0].color)
+        assertEquals(0xFF1A2BD6L, decoded.types[1].color)
+        assertEquals(original.reports[0].title, decoded.reports[0].title)
+        assertEquals(original.reports[0].description, decoded.reports[0].description)
+        assertEquals(2, decoded.locations.size)
+        assertEquals("حي العليا", decoded.locations[0].name)
+        assertNull(decoded.locations[1].name)
+        assertEquals(AttachmentKind.IMAGE, decoded.attachments[0].kind)
+        assertEquals(AttachmentKind.FILE, decoded.attachments[1].kind)
+    }
+}

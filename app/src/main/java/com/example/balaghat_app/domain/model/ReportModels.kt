@@ -1,0 +1,124 @@
+package com.example.balaghat_app.domain.model
+
+import java.time.DayOfWeek
+
+object ReportLimits {
+    const val MAX_ATTACHMENTS_PER_REPORT = 20
+    const val MAX_LOCATIONS_PER_REPORT = 10
+}
+
+enum class AttachmentKind {
+    IMAGE,
+    FILE
+}
+
+data class ReportType(
+    val id: Long = 0L,
+    val name: String,
+    val color: Long? = null
+)
+
+data class ReportLocation(
+    val id: Long = 0L,
+    val reportId: Long = 0L,
+    val latitude: Double,
+    val longitude: Double,
+    val name: String? = null
+)
+
+data class ReportAttachment(
+    val id: Long = 0L,
+    val reportId: Long = 0L,
+    val filePath: String,
+    val kind: AttachmentKind
+)
+
+data class Report(
+    val id: Long = 0L,
+    val typeId: Long,
+    val title: String,
+    val description: String,
+    val reportDate: Long
+)
+
+data class ReportWithDetails(
+    val report: Report,
+    val type: ReportType,
+    val locations: List<ReportLocation>,
+    val attachments: List<ReportAttachment>
+)
+
+data class ReportFilter(
+    val query: String = "",
+    val typeId: Long? = null,
+    val startDateMillis: Long? = null,
+    val endDateMillis: Long? = null,
+    val onlyWithoutLocation: Boolean = false,
+    val showAllDates: Boolean = false
+) {
+    val isActive: Boolean
+        get() = query.isNotBlank() ||
+            typeId != null ||
+            startDateMillis != null ||
+            endDateMillis != null ||
+            onlyWithoutLocation ||
+            showAllDates
+
+    val isGlobalList: Boolean
+        get() = showAllDates ||
+            query.isNotBlank() ||
+            startDateMillis != null ||
+            endDateMillis != null ||
+            onlyWithoutLocation
+}
+
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK
+}
+
+enum class AppLanguage(val tag: String) {
+    ARABIC("ar"),
+    ENGLISH("en");
+
+    companion object {
+        fun fromTag(tag: String): AppLanguage =
+            entries.firstOrNull { it.tag == tag } ?: ARABIC
+    }
+}
+
+data class AppPreferences(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val language: AppLanguage = AppLanguage.ARABIC,
+    val weekStartDay: DayOfWeek = DayOfWeek.SATURDAY
+)
+
+enum class StatsPeriod {
+    TODAY,
+    WEEK,
+    MONTH,
+    YEAR,
+    CUSTOM
+}
+
+data class TypeCount(
+    val type: ReportType,
+    val count: Int
+)
+
+data class PeriodBarPoint(
+    val label: String,
+    val count: Int,
+    val startMillis: Long,
+    val endMillis: Long
+)
+
+data class StatisticsData(
+    val totalReports: Int,
+    val monthReports: Int,
+    val reportsWithoutLocation: Int,
+    val typeBreakdown: List<TypeCount>,
+    val trendPoints: List<PeriodBarPoint>,
+    val recentReports: List<ReportWithDetails>
+)

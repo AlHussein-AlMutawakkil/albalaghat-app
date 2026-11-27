@@ -1,0 +1,429 @@
+package com.example.balaghat_app.ui.screens.editor
+
+import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.balaghat_app.data.location.Coordinates
+import com.example.balaghat_app.data.location.LocationHelper
+import com.example.balaghat_app.data.storage.AttachmentStorageManager
+import com.example.balaghat_app.domain.model.AppPreferences
+import com.example.balaghat_app.domain.model.AttachmentKind
+import com.example.balaghat_app.domain.model.Report
+import com.example.balaghat_app.domain.model.ReportAttachment
+import com.example.balaghat_app.domain.model.ReportLimits
+import com.example.balaghat_app.domain.model.ReportLocation
+import com.example.balaghat_app.domain.model.ReportType
+import com.example.balaghat_app.domain.repository.PreferencesRepository
+import com.example.balaghat_app.domain.repository.ReportRepository
+import com.example.balaghat_app.domain.repository.TypeRepository
+import com.example.balaghat_app.domain.util.DateTimeUtils
+import com.example.balaghat_app.ui.navigation.BalaghatRoutes
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
+import javax.inject.Inject
+
+data class ReportEditorUiState(
+    val isLoading: Boolean = true,
+    val isEditMode: Boolean = false,
+    val reportId: Long = 0L,
+    val title: String = "",
+    val description: String = "",
+    val selectedTypeId: Long = 0L,
+    val selectedDate: LocalDate = LocalDate.now(),
+    val selectedTime: LocalTime = LocalTime.now().withSecond(0).withNano(0),
+    val locations: List<ReportLocation> = emptyList(),
+    val attachments: List<ReportAttachment> = emptyList(),
+    val hasUnsavedChanges: Boolean = false,
+    val isSaving: Boolean = false,
+    val isResolvingLocation: Boolean = false
+)
+
+@HiltViewModel
+class ReportEditorViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    private val reportRepository: ReportRepository,
+    private val typeRepository: TypeRepository,
+    private val attachmentStorage: AttachmentStorageManager,
+    private val locationHelper: LocationHelper,
+    preferencesRepository: PreferencesRepository
+) : ViewModel() {
+
+    private val argReportId: Long = savedStateHandle.get<Long>(BalaghatRoutes.ARG_REPORT_ID) ?: -1L
+    private val argInitialDateMillis: Long = savedStateHandle.get<Long>(BalaghatRoutes.ARG_INITIAL_DATE) ?: -1L
+
+    private val _uiState = MutableStateFlow(ReportEditorUiState())
+    val uiState: StateFlow<ReportEditorUiState> = _uiState.asStateFlow()
+
+    val types: StateFlow<List<ReportType>> = typeRepository.observeTypes()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = emptyList()
+        )
+
+    val preferences: StateFlow<AppPreferences> = preferencesRepository.preferences
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = AppPreferences()
+        )
+
+    private var initialSnapshot: Snapshot? = null
+    private val newlyAddedPaths = mutableSetOf<String>()
+
+    private data class Snapshot(
+        val title: String,
+        val description: String,
+        val typeId: Long,
+        val date: LocalDate,
+        val time: LocalTime,
+        val locations: List<ReportLocation>,
+        val attachments: List<ReportAttachment>
+    )
+
+    init {
+        loadInitialState()
+    }
+
+    private fun loadInitialState() {
+        viewModelScope.launch {
+            val defaultType = typeRepository.getDefaultType()
+            if (argReportId > 0L) {
+                val existing = reportRepository.getReportById(argReportId)
+                if (existing != null) {
+                    val dt = DateTimeUtils.toLocalDateTime(existing.report.reportDate)
+                    val date = dt.toLocalDate()
+                    val time = dt.toLocalTime().withSecond(0).withNano(0)
+                    initialSnapshot = Snapshot(
+                        title = existing.report.title,
+                        description = existing.report.description,
+                        typeId = existing.report.typeId,
+                        date = date,
+                        time = time,
+                        locations = existing.locations,
+                        attachments = existing.attachments
+                    )
+                    _uiState.value = ReportEditorUiState(
+                        isLoading = false,
+                        isEditMode = true,
+                        reportId = existing.report.id,
+                        title = existing.report.title,
+                        description = existing.report.description,
+                        selectedTypeId = existing.report.typeId,
+                        selectedDate = date,
+                        selectedTime = time,
+                        locations = existing.locations,
+                        attachments = existing.attachments,
+                        hasUnsavedChanges = false
+                    )
+                    return@launch
+                }
+            }
+
+            val initialDate = if (argInitialDateMillis > 0L) {
+                DateTimeUtils.toLocalDate(argInitialDateMillis)
+            } else {
+                LocalDate.now()
+            }
+            val initialTime = LocalTime.now().withSecond(0).withNano(0)
+            initialSnapshot = Snapshot(
+                title = "",
+                description = "",
+                typeId = defaultType.id,
+                date = initialDate,
+                time = initialTime,
+                locations = emptyList(),
+                attachments = emptyList()
+            )
+            _uiState.value = ReportEditorUiState(
+                isLoading = false,
+                isEditMode = false,
+                reportId = 0L,
+                selectedTypeId = defaultType.id,
+                selectedDate = initialDate,
+                selectedTime = initialTime,
+                hasUnsavedChanges = false
+            )
+        }
+    }
+
+    fun updateTitle(value: String) {
+        updateStateAndDirty { it.copy(title = value) }
+    }
+
+    fun updateDescription(value: String) {
+        updateStateAndDirty { it.copy(description = value) }
+    }
+
+    fun selectType(typeId: Long) {
+        updateStateAndDirty { it.copy(selectedTypeId = typeId) }
+    }
+
+    fun updateDate(date: LocalDate) {
+        updateStateAndDirty { it.copy(selectedDate = date) }
+    }
+
+    fun updateTime(time: LocalTime) {
+        updateStateAndDirty { it.copy(selectedTime = time.withSecond(0).withNano(0)) }
+    }
+
+    fun createNewTypeAndSelect(name: String, onError: () -> Unit) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) {
+            onError()
+            return
+        }
+        viewModelScope.launch {
+            val newId = typeRepository.createType(name = trimmed, color = null)
+            selectType(newId)
+        }
+    }
+
+    fun createCameraCaptureTarget(): Pair<File, Uri> {
+        val file = attachmentStorage.createTempCameraFile()
+        val uri = attachmentStorage.createFileProviderUri(file)
+        return file to uri
+    }
+
+    fun addCapturedPhoto(
+        tempFile: File,
+        onLimitReached: () -> Unit,
+        onError: () -> Unit
+    ) {
+        if (_uiState.value.attachments.size >= ReportLimits.MAX_ATTACHMENTS_PER_REPORT) {
+            runCatching { tempFile.delete() }
+            onLimitReached()
+            return
+        }
+        viewModelScope.launch {
+            val savedPath = withContext(Dispatchers.IO) {
+                runCatching {
+                    val path = attachmentStorage.copyFileToInternalStorage(tempFile)
+                    tempFile.delete()
+                    path
+                }.getOrNull()
+            }
+            if (savedPath == null) {
+                onError()
+                return@launch
+            }
+            newlyAddedPaths.add(savedPath)
+            updateStateAndDirty { state ->
+                if (state.attachments.size >= ReportLimits.MAX_ATTACHMENTS_PER_REPORT) {
+                    attachmentStorage.deleteFiles(listOf(savedPath))
+                    newlyAddedPaths.remove(savedPath)
+                    onLimitReached()
+                    state
+                } else {
+                    state.copy(
+                        attachments = state.attachments + ReportAttachment(
+                            filePath = savedPath,
+                            kind = AttachmentKind.IMAGE
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun addAttachmentsFromUris(
+        uris: List<Uri>,
+        kind: AttachmentKind,
+        onLimitReached: () -> Unit,
+        onError: () -> Unit
+    ) {
+        if (uris.isEmpty()) return
+        val remaining = ReportLimits.MAX_ATTACHMENTS_PER_REPORT - _uiState.value.attachments.size
+        if (remaining <= 0) {
+            onLimitReached()
+            return
+        }
+        val toProcess = uris.take(remaining)
+        val hitLimit = uris.size > remaining
+
+        viewModelScope.launch {
+            val fallbackExt = if (kind == AttachmentKind.IMAGE) "jpg" else "bin"
+            val copied = withContext(Dispatchers.IO) {
+                toProcess.mapNotNull { uri ->
+                    runCatching {
+                        attachmentStorage.copyUriToInternalStorage(uri, fallbackExt)
+                    }.getOrNull()
+                }
+            }
+            if (copied.isEmpty()) {
+                onError()
+                return@launch
+            }
+            newlyAddedPaths.addAll(copied)
+            updateStateAndDirty { state ->
+                val allowed = ReportLimits.MAX_ATTACHMENTS_PER_REPORT - state.attachments.size
+                val added = copied.take(allowed).map { path ->
+                    ReportAttachment(filePath = path, kind = kind)
+                }
+                state.copy(attachments = state.attachments + added)
+            }
+            if (hitLimit) {
+                onLimitReached()
+            }
+        }
+    }
+
+    fun removeAttachment(index: Int) {
+        val current = _uiState.value.attachments.getOrNull(index) ?: return
+        if (newlyAddedPaths.remove(current.filePath)) {
+            attachmentStorage.deleteFiles(listOf(current.filePath))
+        }
+        updateStateAndDirty { state ->
+            state.copy(attachments = state.attachments.filterIndexed { i, _ -> i != index })
+        }
+    }
+
+    fun hasLocationPermission(): Boolean = locationHelper.hasLocationPermission()
+
+    fun fetchCurrentCoordinates(
+        onResult: (Coordinates?) -> Unit
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isResolvingLocation = true) }
+            val coords = locationHelper.getCurrentCoordinates()
+            _uiState.update { it.copy(isResolvingLocation = false) }
+            onResult(coords)
+        }
+    }
+
+    fun addCurrentLocation(
+        onLimitReached: () -> Unit,
+        onUnavailable: () -> Unit
+    ) {
+        if (_uiState.value.locations.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) {
+            onLimitReached()
+            return
+        }
+        fetchCurrentCoordinates { coords ->
+            if (coords == null) {
+                onUnavailable()
+            } else {
+                addLocation(
+                    latitude = coords.latitude,
+                    longitude = coords.longitude,
+                    name = null,
+                    onLimitReached = onLimitReached
+                )
+            }
+        }
+    }
+
+    fun addLocation(
+        latitude: Double,
+        longitude: Double,
+        name: String?,
+        onLimitReached: () -> Unit
+    ) {
+        if (_uiState.value.locations.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) {
+            onLimitReached()
+            return
+        }
+        updateStateAndDirty { state ->
+            if (state.locations.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) {
+                onLimitReached()
+                state
+            } else {
+                state.copy(
+                    locations = state.locations + ReportLocation(
+                        latitude = latitude,
+                        longitude = longitude,
+                        name = name
+                    )
+                )
+            }
+        }
+    }
+
+    fun removeLocation(index: Int) {
+        updateStateAndDirty { state ->
+            state.copy(locations = state.locations.filterIndexed { i, _ -> i != index })
+        }
+    }
+
+    fun discardUnsavedFiles() {
+        if (newlyAddedPaths.isNotEmpty()) {
+            attachmentStorage.deleteFiles(newlyAddedPaths.toList())
+            newlyAddedPaths.clear()
+        }
+    }
+
+    fun saveReport(onValidationFailed: () -> Unit, onSaved: (Long) -> Unit) {
+        val current = _uiState.value
+        val trimmedTitle = current.title.trim()
+        if (trimmedTitle.isBlank()) {
+            onValidationFailed()
+            return
+        }
+        if (current.isSaving) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSaving = true) }
+            val reportTypeId = if (current.selectedTypeId > 0L) {
+                current.selectedTypeId
+            } else {
+                typeRepository.getDefaultType().id
+            }
+            val timestamp = DateTimeUtils.toEpochMillis(current.selectedDate, current.selectedTime)
+            val savedId = reportRepository.saveReport(
+                report = Report(
+                    id = current.reportId,
+                    typeId = reportTypeId,
+                    title = trimmedTitle,
+                    description = current.description.trimEnd(),
+                    reportDate = timestamp
+                ),
+                locations = current.locations,
+                attachments = current.attachments
+            )
+            newlyAddedPaths.clear()
+            _uiState.update { it.copy(isSaving = false, hasUnsavedChanges = false) }
+            onSaved(savedId)
+        }
+    }
+
+    fun deleteReport(onDeleted: () -> Unit) {
+        val current = _uiState.value
+        if (!current.isEditMode || current.reportId <= 0L) return
+        viewModelScope.launch {
+            discardUnsavedFiles()
+            reportRepository.deleteReport(current.reportId)
+            onDeleted()
+        }
+    }
+
+    private inline fun updateStateAndDirty(transform: (ReportEditorUiState) -> ReportEditorUiState) {
+        _uiState.update { prev ->
+            val next = transform(prev)
+            val snap = initialSnapshot
+            val dirty = if (snap == null) {
+                false
+            } else {
+                next.title != snap.title ||
+                    next.description != snap.description ||
+                    next.selectedTypeId != snap.typeId ||
+                    next.selectedDate != snap.date ||
+                    next.selectedTime != snap.time ||
+                    next.locations != snap.locations ||
+                    next.attachments != snap.attachments
+            }
+            next.copy(hasUnsavedChanges = dirty)
+        }
+    }
+}
