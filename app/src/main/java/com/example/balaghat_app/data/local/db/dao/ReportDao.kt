@@ -90,6 +90,7 @@ interface ReportDao {
           AND reportDate >= :rangeStart AND reportDate <= :rangeEnd
           AND (:typeId IS NULL OR typeId = :typeId)
           AND (:query = '' OR INSTR(LOWER(title), LOWER(:query)) > 0 OR INSTR(LOWER(description), LOWER(:query)) > 0)
+          AND (:onlyWithoutLocation = 0 OR id NOT IN (SELECT DISTINCT reportId FROM locations))
         ORDER BY reportDate ASC
         """
     )
@@ -97,7 +98,8 @@ interface ReportDao {
         rangeStart: Long,
         rangeEnd: Long,
         typeId: Long?,
-        query: String
+        query: String,
+        onlyWithoutLocation: Boolean
     ): Flow<List<ReportEntity>>
 
     @Transaction

@@ -13,6 +13,7 @@ import com.example.balaghat_app.data.local.db.entity.LocationEntity
 import com.example.balaghat_app.data.local.db.entity.ReportEntity
 import com.example.balaghat_app.data.local.db.entity.ReportTypeEntity
 import com.example.balaghat_app.data.storage.AttachmentStorageManager
+import com.example.balaghat_app.domain.model.ReportWithDetails
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -39,7 +40,6 @@ class BackupManager @Inject constructor(
     suspend fun exportBackup(destinationUri: Uri): Int = withContext(Dispatchers.IO) {
         val types = typeDao.getAll()
         val fullReports = reportDao.observeAllIncludingTrashed().first()
-
         val payload = BackupPayload(
             types = types.map { t ->
                 BackupTypeRecord(id = t.id, name = t.name, color = t.color)
@@ -76,14 +76,77 @@ class BackupManager @Inject constructor(
                 }
             }
         )
-
-        val manifestBytes = BackupJsonCodec.encode(payload).toByteArray(Charsets.UTF_8)
         val attachmentFiles = fullReports
             .flatMap { it.attachments }
             .map { File(it.filePath) }
             .filter { it.exists() && it.isFile }
             .distinctBy { it.name }
 
+        writeArchive(payload = payload, attachmentFiles = attachmentFiles, destinationUri = destinationUri)
+        fullReports.size
+    }
+
+    /**
+     * Exports a filtered subset of domain reports as a self-contained ZIP archive
+     * compatible with [restoreBackup].
+     */
+    suspend fun exportFilteredReports(
+        reports: List<ReportWithDetails>,
+        destinationUri: Uri
+    ): Int = withContext(Dispatchers.IO) {
+        val usedTypes = reports.map { it.type }.distinctBy { it.id }.sortedBy { it.id }
+        val payload = BackupPayload(
+            types = usedTypes.map { t ->
+                BackupTypeRecord(id = t.id, name = t.name, color = t.color)
+            },
+            reports = reports.map { item ->
+                BackupReportRecord(
+                    id = item.report.id,
+                    typeId = item.report.typeId,
+                    title = item.report.title,
+                    description = item.report.description,
+                    reportDate = item.report.reportDate,
+                    deletedAt = item.report.deletedAt
+                )
+            },
+            locations = reports.flatMap { item ->
+                item.locations.map { l ->
+                    BackupLocationRecord(
+                        id = l.id,
+                        reportId = item.report.id,
+                        latitude = l.latitude,
+                        longitude = l.longitude,
+                        name = l.name
+                    )
+                }
+            },
+            attachments = reports.flatMap { item ->
+                item.attachments.map { a ->
+                    BackupAttachmentRecord(
+                        id = a.id,
+                        reportId = item.report.id,
+                        fileName = File(a.filePath).name,
+                        kind = a.kind
+                    )
+                }
+            }
+        )
+        val attachmentFiles = reports
+            .flatMap { it.attachments }
+            .map { File(it.filePath) }
+            .filter { it.exists() && it.isFile }
+            .distinctBy { it.name }
+
+        writeArchive(payload = payload, attachmentFiles = attachmentFiles, destinationUri = destinationUri)
+        reports.size
+    }
+
+    private fun writeArchive(
+        payload: BackupPayload,
+        attachmentFiles: List<File>,
+        destinationUri: Uri
+    ) {
+        val manifestBytes = BackupJsonCodec.encode(payload).toByteArray(Charsets.UTF_8)
         context.contentResolver.openOutputStream(destinationUri)?.use { rawOut ->
             ZipOutputStream(rawOut).use { zip ->
                 zip.putNextEntry(ZipEntry(MANIFEST_ENTRY))
@@ -99,8 +162,6 @@ class BackupManager @Inject constructor(
                 }
             }
         } ?: error("Cannot open output stream for backup archive")
-
-        fullReports.size
     }
 
     suspend fun restoreBackup(sourceUri: Uri): Int = withContext(Dispatchers.IO) {

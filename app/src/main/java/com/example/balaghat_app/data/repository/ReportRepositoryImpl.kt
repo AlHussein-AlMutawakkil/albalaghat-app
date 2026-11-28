@@ -64,7 +64,11 @@ class ReportRepositoryImpl @Inject constructor(
 
     override fun observePagedFilteredReports(filter: ReportFilter): Flow<PagingData<ReportWithDetails>> =
         Pager(
-            config = PagingConfig(pageSize = 30, enablePlaceholders = false)
+            config = PagingConfig(
+                pageSize = 40,
+                initialLoadSize = 120,
+                enablePlaceholders = false
+            )
         ) {
             reportDao.pagingFiltered(
                 startMillis = filter.startDateMillis,
@@ -84,7 +88,8 @@ class ReportRepositoryImpl @Inject constructor(
             rangeStart = rangeStartMillis,
             rangeEnd = rangeEndMillis,
             typeId = filter.typeId,
-            query = filter.query.trim()
+            query = filter.query.trim(),
+            onlyWithoutLocation = filter.onlyWithoutLocation
         ).map { reports ->
             reports.groupingBy { report ->
                 val date = DateTimeUtils.toLocalDate(report.reportDate)

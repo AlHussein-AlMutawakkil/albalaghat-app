@@ -182,4 +182,15 @@
     <string name="report_not_found">البلاغ غير موجود</string>
     <string name="untitled_report">بلاغ بدون عنوان</string>
     <string name="label_all_reports">كل البلاغات</string>
+    <string name="action_export">تصدير</string>
+    <string name="label_export_format_title">تصدير البلاغات</string>
+    <string name="label_export_zip">ملف ZIP</string>
+    <string name="label_export_zip_sub">أرشيف مفلتر يشمل البلاغات والمرفقات</string>
+    <string name="label_export_excel">ملف Excel (.xlsx)</string>
+    <string name="label_export_excel_sub">جدول بيانات منسّق لفتحه في Excel</string>
+    <string name="label_export_pdf">ملف PDF</string>
+    <string name="label_export_pdf_sub">مستند منسّق حسب التاريخ للطباعة والمشاركة</string>
+    <string name="export_success">تم تصدير %d بلاغ بنجاح</string>
+    <string name="export_error">تعذّر إتمام عملية التصدير</string>
+    <string name="export_empty">لا توجد بلاغات مطابقة لتصديرها</string>
 </resources>

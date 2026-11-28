@@ -182,4 +182,15 @@
     <string name="report_not_found">Report not found</string>
     <string name="untitled_report">Untitled report</string>
     <string name="label_all_reports">All reports</string>
+    <string name="action_export">Export</string>
+    <string name="label_export_format_title">Export reports</string>
+    <string name="label_export_zip">ZIP archive</string>
+    <string name="label_export_zip_sub">Filtered archive including reports and attachments</string>
+    <string name="label_export_excel">Excel file (.xlsx)</string>
+    <string name="label_export_excel_sub">Structured spreadsheet ready for Excel</string>
+    <string name="label_export_pdf">PDF document</string>
+    <string name="label_export_pdf_sub">Formatted document grouped by date for printing and sharing</string>
+    <string name="export_success">Exported %d reports successfully</string>
+    <string name="export_error">Could not complete export</string>
+    <string name="export_empty">No matching reports to export</string>
 </resources>

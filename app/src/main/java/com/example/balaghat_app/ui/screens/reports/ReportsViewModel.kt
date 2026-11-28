@@ -1,9 +1,14 @@
 package com.example.balaghat_app.ui.screens.reports
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import androidx.paging.insertSeparators
+import androidx.paging.map
+import com.example.balaghat_app.data.export.ExportFormat
+import com.example.balaghat_app.data.export.ReportExportManager
 import com.example.balaghat_app.data.location.LocationHelper
 import com.example.balaghat_app.domain.model.AppPreferences
 import com.example.balaghat_app.domain.model.ReportFilter
@@ -21,6 +26,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -30,13 +36,20 @@ import java.time.LocalDate
 import java.time.YearMonth
 import javax.inject.Inject
 
+sealed interface ReportListEntry {
+    data class DateHeader(val date: LocalDate) : ReportListEntry
+    data class ReportItem(val details: ReportWithDetails) : ReportListEntry
+    data class Divider(val key: String) : ReportListEntry
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ReportsViewModel @Inject constructor(
     private val reportRepository: ReportRepository,
     typeRepository: TypeRepository,
     preferencesRepository: PreferencesRepository,
-    private val locationHelper: LocationHelper
+    private val locationHelper: LocationHelper,
+    private val exportManager: ReportExportManager
 ) : ViewModel() {
 
     private val _selectedTab = MutableStateFlow(0)
@@ -47,6 +60,9 @@ class ReportsViewModel @Inject constructor(
 
     private val _filter = MutableStateFlow(ReportFilter())
     val filter: StateFlow<ReportFilter> = _filter.asStateFlow()
+
+    private val _isExporting = MutableStateFlow(false)
+    val isExporting: StateFlow<Boolean> = _isExporting.asStateFlow()
 
     val types: StateFlow<List<ReportType>> = typeRepository.observeTypes()
         .stateIn(
@@ -79,9 +95,33 @@ class ReportsViewModel @Inject constructor(
         initialValue = emptyList()
     )
 
-    val pagedFilteredReports: Flow<PagingData<ReportWithDetails>> = _filter
+    val pagedGroupedReports: Flow<PagingData<ReportListEntry>> = _filter
         .flatMapLatest { activeFilter ->
             reportRepository.observePagedFilteredReports(activeFilter)
+        }
+        .map { pagingData ->
+            val mapped: PagingData<ReportListEntry> = pagingData.map { ReportListEntry.ReportItem(it) }
+            mapped.insertSeparators { before, after ->
+                val beforeItem = before as? ReportListEntry.ReportItem
+                val afterItem = after as? ReportListEntry.ReportItem
+                when {
+                    afterItem == null -> null
+                    beforeItem == null -> ReportListEntry.DateHeader(
+                        DateTimeUtils.toLocalDate(afterItem.details.report.reportDate)
+                    )
+                    else -> {
+                        val beforeDate = DateTimeUtils.toLocalDate(beforeItem.details.report.reportDate)
+                        val afterDate = DateTimeUtils.toLocalDate(afterItem.details.report.reportDate)
+                        if (beforeDate != afterDate) {
+                            ReportListEntry.DateHeader(afterDate)
+                        } else {
+                            ReportListEntry.Divider(
+                                key = "div_${beforeItem.details.report.id}_${afterItem.details.report.id}"
+                            )
+                        }
+                    }
+                }
+            }
         }
         .cachedIn(viewModelScope)
 
@@ -167,6 +207,53 @@ class ReportsViewModel @Inject constructor(
         viewModelScope.launch {
             val coords = locationHelper.getCurrentCoordinates()
             onResult(coords?.let { GeoPoint(it.latitude, it.longitude) })
+        }
+    }
+
+    fun checkCanExport(
+        onReady: () -> Unit,
+        onEmpty: () -> Unit
+    ) {
+        if (_isExporting.value) return
+        viewModelScope.launch {
+            val reports = reportRepository.observeFilteredReports(_filter.value).first()
+            if (reports.isEmpty()) {
+                onEmpty()
+            } else {
+                onReady()
+            }
+        }
+    }
+
+    fun exportFilteredReports(
+        format: ExportFormat,
+        destinationUri: Uri,
+        untitledLabel: String,
+        filterSummary: String?,
+        onSuccess: (Int) -> Unit,
+        onEmpty: () -> Unit,
+        onError: () -> Unit
+    ) {
+        if (_isExporting.value) return
+        viewModelScope.launch {
+            val reports = reportRepository.observeFilteredReports(_filter.value).first()
+            if (reports.isEmpty()) {
+                onEmpty()
+                return@launch
+            }
+            _isExporting.value = true
+            val result = runCatching {
+                exportManager.export(
+                    format = format,
+                    reports = reports,
+                    language = preferences.value.language,
+                    untitledLabel = untitledLabel,
+                    filterSummary = filterSummary,
+                    destinationUri = destinationUri
+                )
+            }
+            _isExporting.value = false
+            result.onSuccess(onSuccess).onFailure { onError() }
         }
     }
 }

@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
@@ -47,6 +49,8 @@ import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.components.OneUiDatePickerSheet
 import com.example.balaghat_app.ui.components.OneUiDivider
+import com.example.balaghat_app.ui.components.OneUiListRow
+import com.example.balaghat_app.ui.components.OneUiSwitch
 import com.example.balaghat_app.ui.theme.BalaghatDimens
 import com.example.balaghat_app.ui.theme.BalaghatTheme
 import java.time.DayOfWeek
@@ -72,6 +76,9 @@ fun ReportsSearchFilterSheet(
     var endDate by remember(currentFilter) {
         mutableStateOf(currentFilter.endDateMillis?.let { DateTimeUtils.toLocalDate(it) })
     }
+    var onlyWithoutLocation by remember(currentFilter) {
+        mutableStateOf(currentFilter.onlyWithoutLocation)
+    }
     var pickingStartDate by remember { mutableStateOf(false) }
     var pickingEndDate by remember { mutableStateOf(false) }
 
@@ -87,6 +94,7 @@ fun ReportsSearchFilterSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
         ) {
@@ -106,6 +114,7 @@ fun ReportsSearchFilterSheet(
                         selectedTypeId = null
                         startDate = null
                         endDate = null
+                        onlyWithoutLocation = false
                         onApply(ReportFilter())
                         onDismiss()
                     }
@@ -249,6 +258,26 @@ fun ReportsSearchFilterSheet(
                 }
             }
 
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = BalaghatTheme.colors.tabContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OneUiListRow(
+                    title = stringResource(R.string.label_without_location_only),
+                    showChevron = false,
+                    onClick = { onlyWithoutLocation = !onlyWithoutLocation },
+                    trailingContent = {
+                        OneUiSwitch(
+                            checked = onlyWithoutLocation,
+                            onCheckedChange = { onlyWithoutLocation = it }
+                        )
+                    }
+                )
+            }
+
             Spacer(modifier = Modifier.height(20.dp))
 
             Button(
@@ -270,7 +299,8 @@ fun ReportsSearchFilterSheet(
                             query = query.trim(),
                             typeId = selectedTypeId,
                             startDateMillis = finalStart?.let { DateTimeUtils.startOfDayMillis(it) },
-                            endDateMillis = finalEnd?.let { DateTimeUtils.endOfDayMillis(it) }
+                            endDateMillis = finalEnd?.let { DateTimeUtils.endOfDayMillis(it) },
+                            onlyWithoutLocation = onlyWithoutLocation
                         )
                     )
                     onDismiss()

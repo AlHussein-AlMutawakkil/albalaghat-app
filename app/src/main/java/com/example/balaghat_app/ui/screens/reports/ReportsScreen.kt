@@ -1,5 +1,8 @@
 package com.example.balaghat_app.ui.screens.reports
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -16,34 +19,55 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FilterAlt
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.example.balaghat_app.R
+import com.example.balaghat_app.data.export.ExportFormat
 import com.example.balaghat_app.domain.model.ReportFilter
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.components.OneUiCapsuleTabs
+import com.example.balaghat_app.ui.components.OneUiDivider
+import com.example.balaghat_app.ui.components.OneUiListRow
 import com.example.balaghat_app.ui.components.OneUiTopBar
+import com.example.balaghat_app.ui.components.performLightConfirmHaptic
+import com.example.balaghat_app.ui.theme.BalaghatDimens
 import com.example.balaghat_app.ui.theme.BalaghatTheme
+import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -58,18 +82,73 @@ fun ReportsScreen(
     val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val dayReports by viewModel.dayReports.collectAsStateWithLifecycle()
-    val pagedFilteredReports = viewModel.pagedFilteredReports.collectAsLazyPagingItems()
+    val pagedGroupedReports = viewModel.pagedGroupedReports.collectAsLazyPagingItems()
     val mapReports by viewModel.mapReportsWithLocations.collectAsStateWithLifecycle()
     val reportsWithoutLocationCount by viewModel.reportsWithoutLocationCount.collectAsStateWithLifecycle()
     val dayCounts by viewModel.dayCounts.collectAsStateWithLifecycle()
     val types by viewModel.types.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
 
     var showSearchFilterSheet by remember { mutableStateOf(false) }
+    var showExportSheet by remember { mutableStateOf(false) }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
 
     val locale = remember(preferences.language) {
         Locale.forLanguageTag(preferences.language.tag)
     }
+
+    val untitledLabel = stringResource(R.string.untitled_report)
+    val exportSuccessTemplate = stringResource(R.string.export_success)
+    val exportErrorMsg = stringResource(R.string.export_error)
+    val exportEmptyMsg = stringResource(R.string.export_empty)
+    val withoutLocationLabel = stringResource(R.string.label_without_location_only)
+
+    val filterSummary = remember(filter, types, withoutLocationLabel) {
+        buildFilterSummary(
+            filter = filter,
+            types = types,
+            withoutLocationLabel = withoutLocationLabel
+        )
+    }
+
+    val handleExportDestination: (ExportFormat, Uri?) -> Unit = { format, uri ->
+        if (uri != null) {
+            viewModel.exportFilteredReports(
+                format = format,
+                destinationUri = uri,
+                untitledLabel = untitledLabel,
+                filterSummary = filterSummary,
+                onSuccess = { count ->
+                    view.performLightConfirmHaptic()
+                    scope.launch {
+                        snackbarHostState.showSnackbar(String.format(exportSuccessTemplate, count))
+                    }
+                },
+                onEmpty = {
+                    scope.launch { snackbarHostState.showSnackbar(exportEmptyMsg) }
+                },
+                onError = {
+                    scope.launch { snackbarHostState.showSnackbar(exportErrorMsg) }
+                }
+            )
+        }
+    }
+
+    val zipExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFormat.ZIP.mimeType)
+    ) { uri -> handleExportDestination(ExportFormat.ZIP, uri) }
+
+    val excelExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFormat.EXCEL.mimeType)
+    ) { uri -> handleExportDestination(ExportFormat.EXCEL, uri) }
+
+    val pdfExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFormat.PDF.mimeType)
+    ) { uri -> handleExportDestination(ExportFormat.PDF, uri) }
 
     val tabTitles = listOf(
         stringResource(R.string.tab_lists),
@@ -77,97 +156,128 @@ fun ReportsScreen(
         stringResource(R.string.tab_map)
     )
 
-    Column(
-        modifier = modifier.fillMaxSize()
-    ) {
-        OneUiTopBar(
-            title = stringResource(R.string.title_reports),
-            showMenu = true,
-            onMenuClick = onOpenSettings,
-            centerTitle = true,
-            actions = {
-                IconButton(onClick = { showSearchFilterSheet = true }) {
-                    Box {
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            OneUiTopBar(
+                title = stringResource(R.string.title_reports),
+                showMenu = true,
+                onMenuClick = onOpenSettings,
+                centerTitle = true,
+                actions = {
+                    IconButton(
+                        enabled = !isExporting,
+                        onClick = {
+                            viewModel.checkCanExport(
+                                onReady = { showExportSheet = true },
+                                onEmpty = {
+                                    scope.launch { snackbarHostState.showSnackbar(exportEmptyMsg) }
+                                }
+                            )
+                        }
+                    ) {
                         Icon(
-                            imageVector = Icons.Outlined.FilterAlt,
-                            contentDescription = stringResource(R.string.action_filter),
+                            imageVector = Icons.Outlined.FileDownload,
+                            contentDescription = stringResource(R.string.action_export),
                             tint = BalaghatTheme.colors.primaryText,
                             modifier = Modifier.size(22.dp)
                         )
-                        if (filter.isActive) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(BalaghatTheme.colors.accent)
+                    }
+                    IconButton(onClick = { showSearchFilterSheet = true }) {
+                        Box {
+                            Icon(
+                                imageVector = Icons.Outlined.FilterAlt,
+                                contentDescription = stringResource(R.string.action_filter),
+                                tint = BalaghatTheme.colors.primaryText,
+                                modifier = Modifier.size(22.dp)
                             )
+                            if (filter.isActive) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(BalaghatTheme.colors.accent)
+                                )
+                            }
                         }
                     }
                 }
-            }
-        )
-
-        OneUiCapsuleTabs(
-            tabs = tabTitles,
-            selectedIndex = selectedTab,
-            onSelectTab = viewModel::selectTab
-        )
-
-        if (filter.isActive) {
-            ActiveFilterBar(
-                filter = filter,
-                types = types,
-                onClearFilter = viewModel::clearFilter,
-                onOpenFilter = { showSearchFilterSheet = true }
             )
-        } else {
-            Spacer(modifier = Modifier.height(10.dp))
-        }
 
-        Box(modifier = Modifier.weight(1f)) {
-            when (selectedTab) {
-                0 -> {
-                    ReportsListsTab(
-                        selectedDate = selectedDate,
-                        dayReports = dayReports,
-                        pagedFilteredReports = pagedFilteredReports,
-                        filter = filter,
-                        dayCounts = dayCounts,
-                        weekStartDay = preferences.weekStartDay,
-                        locale = locale,
-                        onSelectDate = viewModel::selectDate,
-                        onOpenReport = onOpenReport
-                    )
-                }
+            if (isExporting) {
+                LinearProgressIndicator(
+                    color = BalaghatTheme.colors.accent,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
-                1 -> {
-                    ReportsCalendarTab(
-                        selectedDate = selectedDate,
-                        dayReports = dayReports,
-                        dayCounts = dayCounts,
-                        weekStartDay = preferences.weekStartDay,
-                        locale = locale,
-                        onSelectDate = viewModel::selectDate,
-                        onOpenReport = onOpenReport,
-                        onCreateReportForDate = onCreateReportForDate
-                    )
-                }
+            OneUiCapsuleTabs(
+                tabs = tabTitles,
+                selectedIndex = selectedTab,
+                onSelectTab = viewModel::selectTab
+            )
 
-                else -> {
-                    ReportsMapTab(
-                        reportsWithLocations = mapReports,
-                        reportsWithoutLocationCount = reportsWithoutLocationCount,
-                        hasLocationPermission = viewModel.hasLocationPermission(),
-                        onRequestMyLocation = viewModel::fetchCurrentPoint,
-                        onOpenReport = onOpenReport,
-                        onViewReportsWithoutLocation = {
-                            viewModel.applyExternalFilter(ReportFilter(onlyWithoutLocation = true))
-                        }
-                    )
+            if (filter.isActive) {
+                ActiveFilterBar(
+                    filter = filter,
+                    types = types,
+                    onClearFilter = viewModel::clearFilter,
+                    onOpenFilter = { showSearchFilterSheet = true }
+                )
+            } else {
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            Box(modifier = Modifier.weight(1f)) {
+                when (selectedTab) {
+                    0 -> {
+                        ReportsListsTab(
+                            selectedDate = selectedDate,
+                            pagedGroupedReports = pagedGroupedReports,
+                            filter = filter,
+                            dayCounts = dayCounts,
+                            weekStartDay = preferences.weekStartDay,
+                            locale = locale,
+                            onSelectDate = viewModel::selectDate,
+                            onOpenReport = onOpenReport
+                        )
+                    }
+
+                    1 -> {
+                        ReportsCalendarTab(
+                            selectedDate = selectedDate,
+                            dayReports = dayReports,
+                            dayCounts = dayCounts,
+                            weekStartDay = preferences.weekStartDay,
+                            locale = locale,
+                            onSelectDate = viewModel::selectDate,
+                            onOpenReport = onOpenReport,
+                            onCreateReportForDate = onCreateReportForDate
+                        )
+                    }
+
+                    else -> {
+                        ReportsMapTab(
+                            reportsWithLocations = mapReports,
+                            reportsWithoutLocationCount = reportsWithoutLocationCount,
+                            hasLocationPermission = viewModel.hasLocationPermission(),
+                            onRequestMyLocation = viewModel::fetchCurrentPoint,
+                            onOpenReport = onOpenReport,
+                            onViewReportsWithoutLocation = {
+                                viewModel.applyExternalFilter(ReportFilter(onlyWithoutLocation = true))
+                            }
+                        )
+                    }
                 }
             }
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 84.dp)
+        )
     }
 
     if (showSearchFilterSheet) {
@@ -180,6 +290,100 @@ fun ReportsScreen(
             onDismiss = { showSearchFilterSheet = false }
         )
     }
+
+    if (showExportSheet) {
+        ExportFormatSheet(
+            onSelectFormat = { format ->
+                showExportSheet = false
+                val stamp = LocalDateTime.now().format(
+                    DateTimeFormatter.ofPattern("yyyyMMdd_HHmm", Locale.US)
+                )
+                val fileName = "balaghat_export_$stamp.${format.extension}"
+                when (format) {
+                    ExportFormat.ZIP -> zipExportLauncher.launch(fileName)
+                    ExportFormat.EXCEL -> excelExportLauncher.launch(fileName)
+                    ExportFormat.PDF -> pdfExportLauncher.launch(fileName)
+                }
+            },
+            onDismiss = { showExportSheet = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExportFormatSheet(
+    onSelectFormat: (ExportFormat) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(
+            topStart = BalaghatDimens.BottomSheetCornerRadius,
+            topEnd = BalaghatDimens.BottomSheetCornerRadius
+        ),
+        containerColor = BalaghatTheme.colors.card
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 24.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.label_export_format_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = BalaghatTheme.colors.primaryText,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+            )
+            OneUiDivider()
+            OneUiListRow(
+                title = stringResource(R.string.label_export_zip),
+                subtitle = stringResource(R.string.label_export_zip_sub),
+                leadingIcon = Icons.Outlined.Archive,
+                showChevron = false,
+                onClick = { onSelectFormat(ExportFormat.ZIP) }
+            )
+            OneUiDivider()
+            OneUiListRow(
+                title = stringResource(R.string.label_export_excel),
+                subtitle = stringResource(R.string.label_export_excel_sub),
+                leadingIcon = Icons.Outlined.TableChart,
+                showChevron = false,
+                onClick = { onSelectFormat(ExportFormat.EXCEL) }
+            )
+            OneUiDivider()
+            OneUiListRow(
+                title = stringResource(R.string.label_export_pdf),
+                subtitle = stringResource(R.string.label_export_pdf_sub),
+                leadingIcon = Icons.Outlined.PictureAsPdf,
+                showChevron = false,
+                onClick = { onSelectFormat(ExportFormat.PDF) }
+            )
+        }
+    }
+}
+
+private fun buildFilterSummary(
+    filter: ReportFilter,
+    types: List<ReportType>,
+    withoutLocationLabel: String
+): String? {
+    if (!filter.isActive) return null
+    val parts = buildList {
+        if (filter.query.isNotBlank()) add("\"${filter.query.trim()}\"")
+        filter.typeId?.let { id ->
+            types.firstOrNull { it.id == id }?.let { add(it.name) }
+        }
+        if (filter.startDateMillis != null || filter.endDateMillis != null) {
+            val from = filter.startDateMillis?.let { DateTimeUtils.formatDate(it) } ?: "..."
+            val to = filter.endDateMillis?.let { DateTimeUtils.formatDate(it) } ?: "..."
+            add("$from - $to")
+        }
+        if (filter.onlyWithoutLocation) add(withoutLocationLabel)
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
 
 @Composable
