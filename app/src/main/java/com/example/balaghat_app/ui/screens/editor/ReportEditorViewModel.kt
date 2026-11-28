@@ -9,6 +9,8 @@ import com.example.balaghat_app.data.location.LocationHelper
 import com.example.balaghat_app.data.storage.AttachmentStorageManager
 import com.example.balaghat_app.domain.model.AppPreferences
 import com.example.balaghat_app.domain.model.AttachmentKind
+import com.example.balaghat_app.domain.model.InsertDateFormat
+import com.example.balaghat_app.domain.model.InsertTimeFormat
 import com.example.balaghat_app.domain.model.Report
 import com.example.balaghat_app.domain.model.ReportAttachment
 import com.example.balaghat_app.domain.model.ReportLimits
@@ -61,7 +63,7 @@ class ReportEditorViewModel @Inject constructor(
     private val sourceRepository: SourceRepository,
     private val attachmentStorage: AttachmentStorageManager,
     private val locationHelper: LocationHelper,
-    preferencesRepository: PreferencesRepository
+    private val preferencesRepository: PreferencesRepository
 ) : ViewModel() {
 
     private val argReportId: Long = savedStateHandle.get<Long>(BalaghatRoutes.ARG_REPORT_ID) ?: -1L
@@ -199,6 +201,18 @@ class ReportEditorViewModel @Inject constructor(
         updateStateAndDirty { it.copy(selectedTime = time.withSecond(0).withNano(0)) }
     }
 
+    fun setInsertTimeFormat(format: InsertTimeFormat) {
+        viewModelScope.launch {
+            preferencesRepository.setInsertTimeFormat(format)
+        }
+    }
+
+    fun setInsertDateFormat(format: InsertDateFormat) {
+        viewModelScope.launch {
+            preferencesRepository.setInsertDateFormat(format)
+        }
+    }
+
     fun createNewTypeAndSelect(name: String, onError: () -> Unit) {
         val trimmed = name.trim()
         if (trimmed.isBlank()) {
@@ -324,7 +338,7 @@ class ReportEditorViewModel @Inject constructor(
 
     fun hasLocationPermission(): Boolean = locationHelper.hasLocationPermission()
 
-    fun fetchCurrentCoordinates(
+    private fun fetchCurrentCoordinates(
         onResult: (Coordinates?) -> Unit
     ) {
         viewModelScope.launch {

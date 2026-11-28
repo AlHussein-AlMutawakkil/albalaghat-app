@@ -253,9 +253,13 @@ fun HomeScreen(
                             )
                         } else {
                             recents.forEachIndexed { index, item ->
+                                val resolvedTitle = item.report.resolveTitle(
+                                    untitledFallback = untitledLabel,
+                                    mode = uiState.preferences.untitledDisplayMode
+                                )
                                 OneUiListRow(
-                                    title = item.report.displayTitle(untitledLabel),
-                                    subtitle = item.report.description.ifBlank { null },
+                                    title = resolvedTitle ?: item.report.description.trim().ifBlank { untitledLabel },
+                                    subtitle = if (resolvedTitle != null) item.report.description.ifBlank { null } else null,
                                     trailingText = "${item.type.name} · ${DateTimeUtils.formatDate(item.report.reportDate)}",
                                     leadingIcon = Icons.Outlined.Description,
                                     onClick = { onOpenReportDetail(item.report.id) }

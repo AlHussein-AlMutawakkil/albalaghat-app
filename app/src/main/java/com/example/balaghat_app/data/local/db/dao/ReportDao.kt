@@ -111,13 +111,6 @@ interface ReportDao {
     ): Flow<List<ReportEntity>>
 
     @Transaction
-    @Query("SELECT * FROM reports WHERE deletedAt IS NULL AND id IN (SELECT DISTINCT reportId FROM locations) ORDER BY reportDate DESC")
-    fun observeAllWithLocations(): Flow<List<ReportWithRelations>>
-
-    @Query("SELECT COUNT(*) FROM reports WHERE deletedAt IS NULL AND id NOT IN (SELECT DISTINCT reportId FROM locations)")
-    fun observeWithoutLocationCount(): Flow<Int>
-
-    @Transaction
     @Query("SELECT * FROM reports WHERE deletedAt IS NULL ORDER BY reportDate DESC, id DESC")
     fun observeAll(): Flow<List<ReportWithRelations>>
 

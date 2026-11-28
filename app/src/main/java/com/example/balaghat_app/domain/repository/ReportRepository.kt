@@ -15,8 +15,6 @@ interface ReportRepository {
     fun observeFilteredReports(filter: ReportFilter): Flow<List<ReportWithDetails>>
     fun observePagedFilteredReports(filter: ReportFilter): Flow<PagingData<ReportWithDetails>>
     fun observeReportCountsByDay(rangeStartMillis: Long, rangeEndMillis: Long, filter: ReportFilter): Flow<Map<Long, Int>>
-    fun observeAllReportsWithLocations(): Flow<List<ReportWithDetails>>
-    fun observeReportsWithoutLocationCount(): Flow<Int>
     fun observeAllReports(): Flow<List<ReportWithDetails>>
     fun observeTrashedReports(): Flow<List<ReportWithDetails>>
     suspend fun saveReport(

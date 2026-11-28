@@ -8,10 +8,13 @@ import com.example.balaghat_app.domain.model.AppLanguage
 import com.example.balaghat_app.domain.model.AppLockMode
 import com.example.balaghat_app.domain.model.AppPreferences
 import com.example.balaghat_app.domain.model.AutoLockTimeout
+import com.example.balaghat_app.domain.model.InsertDateFormat
+import com.example.balaghat_app.domain.model.InsertTimeFormat
 import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.model.ReportWithDetails
 import com.example.balaghat_app.domain.model.ThemeMode
+import com.example.balaghat_app.domain.model.UntitledDisplayMode
 import com.example.balaghat_app.domain.repository.DeleteSourceResult
 import com.example.balaghat_app.domain.repository.DeleteTypeResult
 import com.example.balaghat_app.domain.repository.PreferencesRepository
@@ -126,6 +129,24 @@ class SettingsViewModel @Inject constructor(
     fun setAutoLockTimeout(timeout: AutoLockTimeout) {
         viewModelScope.launch {
             preferencesRepository.setAutoLockTimeout(timeout)
+        }
+    }
+
+    fun setUntitledDisplayMode(mode: UntitledDisplayMode) {
+        viewModelScope.launch {
+            preferencesRepository.setUntitledDisplayMode(mode)
+        }
+    }
+
+    fun setInsertTimeFormat(format: InsertTimeFormat) {
+        viewModelScope.launch {
+            preferencesRepository.setInsertTimeFormat(format)
+        }
+    }
+
+    fun setInsertDateFormat(format: InsertDateFormat) {
+        viewModelScope.launch {
+            preferencesRepository.setInsertDateFormat(format)
         }
     }
 

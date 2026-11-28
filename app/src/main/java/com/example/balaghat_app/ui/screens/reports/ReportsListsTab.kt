@@ -55,6 +55,7 @@ import androidx.paging.compose.itemKey
 import com.example.balaghat_app.R
 import com.example.balaghat_app.domain.model.ReportFilter
 import com.example.balaghat_app.domain.model.ReportWithDetails
+import com.example.balaghat_app.domain.model.UntitledDisplayMode
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.components.MonthlyCalendarGrid
 import com.example.balaghat_app.ui.components.OneUiDivider
@@ -83,6 +84,7 @@ fun ReportsListsTab(
     filter: ReportFilter,
     dayCounts: Map<LocalDate, Int>,
     weekStartDay: DayOfWeek,
+    untitledDisplayMode: UntitledDisplayMode,
     locale: Locale,
     onSelectDate: (LocalDate) -> Unit,
     onOpenReport: (Long) -> Unit,
@@ -306,6 +308,7 @@ fun ReportsListsTab(
                                     DailyNoteReportItem(
                                         item = entry.details,
                                         showFullDate = false,
+                                        untitledDisplayMode = untitledDisplayMode,
                                         onClick = { onOpenReport(entry.details.report.id) }
                                     )
                                 }
@@ -342,6 +345,7 @@ fun ReportsListsTab(
                     DailyNoteReportItem(
                         item = item,
                         showFullDate = false,
+                        untitledDisplayMode = untitledDisplayMode,
                         onClick = { onOpenReport(item.report.id) }
                     )
                     if (index < dayReports.lastIndex) {
@@ -390,8 +394,22 @@ fun DailyNoteReportItem(
     item: ReportWithDetails,
     showFullDate: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    untitledDisplayMode: UntitledDisplayMode = UntitledDisplayMode.HIDE_TITLE
 ) {
+    val untitledLabel = stringResource(R.string.untitled_report)
+    val resolvedTitle = item.report.resolveTitle(
+        untitledFallback = untitledLabel,
+        mode = untitledDisplayMode
+    )
+    val datePrefix = if (showFullDate) {
+        "${DateTimeUtils.formatDate(item.report.reportDate)} · "
+    } else {
+        ""
+    }
+    val sourcePart = item.source?.let { " · ${it.name}" }.orEmpty()
+    val metaText = "$datePrefix${item.type.name}$sourcePart · ${DateTimeUtils.formatTime(item.report.reportDate)}"
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -403,24 +421,21 @@ fun DailyNoteReportItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            val untitledLabel = stringResource(R.string.untitled_report)
-            Text(
-                text = item.report.displayTitle(untitledLabel),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = BalaghatTheme.colors.primaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            val datePrefix = if (showFullDate) {
-                "${DateTimeUtils.formatDate(item.report.reportDate)} · "
+            if (resolvedTitle != null) {
+                Text(
+                    text = resolvedTitle,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = BalaghatTheme.colors.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
             } else {
-                ""
+                Spacer(modifier = Modifier.weight(1f))
             }
-            val sourcePart = item.source?.let { " · ${it.name}" }.orEmpty()
             Text(
-                text = "$datePrefix${item.type.name}$sourcePart · ${DateTimeUtils.formatTime(item.report.reportDate)}",
+                text = metaText,
                 style = MaterialTheme.typography.labelMedium,
                 color = BalaghatTheme.colors.secondaryText,
                 maxLines = 1
@@ -430,8 +445,16 @@ fun DailyNoteReportItem(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = item.report.description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = BalaghatTheme.colors.secondaryText,
+                style = if (resolvedTitle != null) {
+                    MaterialTheme.typography.bodyMedium
+                } else {
+                    MaterialTheme.typography.bodyLarge
+                },
+                color = if (resolvedTitle != null) {
+                    BalaghatTheme.colors.secondaryText
+                } else {
+                    BalaghatTheme.colors.primaryText
+                },
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )

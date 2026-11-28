@@ -38,4 +38,12 @@ class ListFormattingUtilsTest {
         val exited = ListFormattingUtils.handleTextChangeWithAutoList(emptyItemBefore, emptyItemEnter)
         assertEquals("1. بند\n\n", exited.text)
     }
+
+    @Test
+    fun insertTextAtCursor_insertsAtSelectionAndAdvancesCursor() {
+        val initial = TextFieldValue(text = "تم الوصول الساعة  مساء", selection = TextRange(17))
+        val updated = ListFormattingUtils.insertTextAtCursor(initial, "14:30")
+        assertEquals("تم الوصول الساعة 14:30 مساء", updated.text)
+        assertEquals(TextRange(22), updated.selection)
+    }
 }

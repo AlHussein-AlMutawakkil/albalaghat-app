@@ -1,5 +1,8 @@
 package com.example.balaghat_app.ui.screens.detail
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -62,6 +65,7 @@ import com.example.balaghat_app.R
 import com.example.balaghat_app.domain.model.AttachmentKind
 import com.example.balaghat_app.domain.model.ReportLocation
 import com.example.balaghat_app.domain.model.ReportWithDetails
+import com.example.balaghat_app.domain.util.CoordinatesUtils
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.components.ImageGalleryViewerDialog
 import com.example.balaghat_app.ui.components.OneUiCard
@@ -69,8 +73,6 @@ import com.example.balaghat_app.ui.components.OneUiDivider
 import com.example.balaghat_app.ui.components.OneUiListRow
 import com.example.balaghat_app.ui.components.OneUiTopBar
 import com.example.balaghat_app.ui.components.performDeleteHaptic
-import com.example.balaghat_app.ui.map.OsmdroidSupport
-import com.example.balaghat_app.ui.map.SingleLocationMapDialog
 import com.example.balaghat_app.ui.theme.BalaghatTheme
 import kotlinx.coroutines.launch
 import java.io.File
@@ -89,13 +91,20 @@ fun ReportDetailScreen(
     val scope = rememberCoroutineScope()
 
     var showDeleteDialog by remember { mutableStateOf(false) }
-    var previewLocation by remember { mutableStateOf<ReportLocation?>(null) }
     var galleryStartIndex by remember { mutableStateOf<Int?>(null) }
 
     val noFileAppMsg = stringResource(R.string.error_no_app_for_file)
     val noMapsAppMsg = stringResource(R.string.error_no_maps_app)
+    val coordinatesCopiedMsg = stringResource(R.string.coordinates_copied)
     val shareTitle = stringResource(R.string.action_share)
     val untitledLabel = stringResource(R.string.untitled_report)
+
+    val copyCoordinates: (ReportLocation) -> Unit = { location ->
+        val formatted = CoordinatesUtils.format(location.latitude, location.longitude)
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard?.setPrimaryClip(ClipData.newPlainText("coordinates", formatted))
+        scope.launch { snackbarHostState.showSnackbar(coordinatesCopiedMsg) }
+    }
 
     Scaffold(
         containerColor = BalaghatTheme.colors.background,
@@ -276,9 +285,9 @@ fun ReportDetailScreen(
                                 )
                                 details.locations.forEachIndexed { index, location ->
                                     val title = location.name?.takeIf { it.isNotBlank() }
-                                        ?: OsmdroidSupport.formatCoordinates(location.latitude, location.longitude)
+                                        ?: CoordinatesUtils.format(location.latitude, location.longitude)
                                     val subtitle = if (!location.name.isNullOrBlank()) {
-                                        OsmdroidSupport.formatCoordinates(location.latitude, location.longitude)
+                                        CoordinatesUtils.format(location.latitude, location.longitude)
                                     } else {
                                         null
                                     }
@@ -286,11 +295,12 @@ fun ReportDetailScreen(
                                         title = title,
                                         subtitle = subtitle,
                                         leadingIcon = Icons.Outlined.LocationOn,
-                                        onClick = { previewLocation = location },
+                                        showChevron = false,
+                                        onClick = { copyCoordinates(location) },
                                         trailingContent = {
                                             TextButton(
                                                 onClick = {
-                                                    if (!OsmdroidSupport.openInExternalMaps(context, location)) {
+                                                    if (!openCoordinatesInExternalApp(context, location)) {
                                                         scope.launch { snackbarHostState.showSnackbar(noMapsAppMsg) }
                                                     }
                                                 }
@@ -421,16 +431,6 @@ fun ReportDetailScreen(
         }
     }
 
-    previewLocation?.let { loc ->
-        SingleLocationMapDialog(
-            location = loc,
-            onOpenExternalFailed = {
-                scope.launch { snackbarHostState.showSnackbar(noMapsAppMsg) }
-            },
-            onDismiss = { previewLocation = null }
-        )
-    }
-
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
@@ -486,7 +486,7 @@ private fun buildShareReportIntent(
         if (details.locations.isNotEmpty()) {
             val locText = details.locations.joinToString(" | ") { loc ->
                 loc.name?.takeIf { it.isNotBlank() }
-                    ?: OsmdroidSupport.formatCoordinates(loc.latitude, loc.longitude)
+                    ?: CoordinatesUtils.format(loc.latitude, loc.longitude)
             }
             appendLine(locText)
         }
@@ -519,4 +519,20 @@ private fun buildShareReportIntent(
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
+}
+
+private fun openCoordinatesInExternalApp(
+    context: Context,
+    location: ReportLocation
+): Boolean {
+    val label = location.name?.takeIf { it.isNotBlank() }
+        ?: CoordinatesUtils.format(location.latitude, location.longitude)
+    val uri = Uri.parse(
+        "geo:${location.latitude},${location.longitude}?q=${location.latitude},${location.longitude}(${Uri.encode(label)})"
+    )
+    val intent = Intent(Intent.ACTION_VIEW, uri)
+    return runCatching {
+        context.startActivity(intent)
+        true
+    }.getOrDefault(false)
 }

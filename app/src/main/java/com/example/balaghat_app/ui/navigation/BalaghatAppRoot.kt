@@ -41,6 +41,7 @@ import com.example.balaghat_app.ui.screens.reports.ReportsScreen
 import com.example.balaghat_app.ui.screens.reports.ReportsViewModel
 import com.example.balaghat_app.ui.screens.settings.AboutScreen
 import com.example.balaghat_app.ui.screens.settings.BackupRestoreScreen
+import com.example.balaghat_app.ui.screens.settings.DisplayAndEditorSettingsScreen
 import com.example.balaghat_app.ui.screens.settings.LanguageSelectionScreen
 import com.example.balaghat_app.ui.screens.settings.PermissionsScreen
 import com.example.balaghat_app.ui.screens.settings.SettingsScreen
@@ -176,6 +177,7 @@ fun BalaghatAppRoot(
                         onOpenTrash = { navController.navigate(BalaghatRoutes.SETTINGS_TRASH) },
                         onOpenTheme = { navController.navigate(BalaghatRoutes.SETTINGS_THEME) },
                         onOpenLanguage = { navController.navigate(BalaghatRoutes.SETTINGS_LANGUAGE) },
+                        onOpenDisplayEditor = { navController.navigate(BalaghatRoutes.SETTINGS_DISPLAY_EDITOR) },
                         onOpenPermissions = { navController.navigate(BalaghatRoutes.SETTINGS_PERMISSIONS) },
                         onOpenAppLock = { navController.navigate(BalaghatRoutes.SETTINGS_APP_LOCK) },
                         onOpenAbout = { navController.navigate(BalaghatRoutes.SETTINGS_ABOUT) }
@@ -201,6 +203,9 @@ fun BalaghatAppRoot(
                 }
                 composable(BalaghatRoutes.SETTINGS_LANGUAGE) {
                     LanguageSelectionScreen(onBack = { navController.popBackStack() })
+                }
+                composable(BalaghatRoutes.SETTINGS_DISPLAY_EDITOR) {
+                    DisplayAndEditorSettingsScreen(onBack = { navController.popBackStack() })
                 }
                 composable(BalaghatRoutes.SETTINGS_PERMISSIONS) {
                     PermissionsScreen(onBack = { navController.popBackStack() })

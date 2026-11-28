@@ -101,12 +101,6 @@ class ReportRepositoryImpl @Inject constructor(
             }.eachCount()
         }
 
-    override fun observeAllReportsWithLocations(): Flow<List<ReportWithDetails>> =
-        reportDao.observeAllWithLocations().map { list -> list.map { it.toDomain() } }
-
-    override fun observeReportsWithoutLocationCount(): Flow<Int> =
-        reportDao.observeWithoutLocationCount()
-
     override fun observeAllReports(): Flow<List<ReportWithDetails>> =
         reportDao.observeAll().map { list -> list.map { it.toDomain() } }
 

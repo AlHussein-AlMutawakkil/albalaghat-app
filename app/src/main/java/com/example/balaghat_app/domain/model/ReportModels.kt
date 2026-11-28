@@ -52,6 +52,24 @@ data class Report(
         title.trim().ifBlank {
             description.lineSequence().firstOrNull()?.trim()?.take(60).orEmpty()
         }.ifBlank { fallback }
+
+    fun resolveTitle(
+        untitledFallback: String,
+        mode: UntitledDisplayMode
+    ): String? {
+        val trimmedTitle = title.trim()
+        if (trimmedTitle.isNotEmpty()) return trimmedTitle
+        return when (mode) {
+            UntitledDisplayMode.HIDE_TITLE -> {
+                if (description.isBlank()) untitledFallback else null
+            }
+            UntitledDisplayMode.SHOW_FALLBACK_LABEL -> untitledFallback
+            UntitledDisplayMode.FIRST_LINE_PREVIEW -> {
+                description.lineSequence().firstOrNull()?.trim()?.take(60)
+                    ?.takeIf { it.isNotEmpty() } ?: untitledFallback
+            }
+        }
+    }
 }
 
 data class ReportWithDetails(
@@ -118,13 +136,34 @@ enum class AutoLockTimeout(val durationMillis: Long) {
     FIFTEEN_MINUTES(900_000L)
 }
 
+enum class UntitledDisplayMode {
+    HIDE_TITLE,
+    SHOW_FALLBACK_LABEL,
+    FIRST_LINE_PREVIEW
+}
+
+enum class InsertTimeFormat {
+    NUMERIC_24H,
+    NUMERIC_12H,
+    TEXTUAL
+}
+
+enum class InsertDateFormat {
+    NUMERIC,
+    TEXTUAL_SHORT,
+    TEXTUAL_FULL
+}
+
 data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val language: AppLanguage = AppLanguage.ARABIC,
     val weekStartDay: DayOfWeek = DayOfWeek.SATURDAY,
     val appLockMode: AppLockMode = AppLockMode.DISABLED,
     val autoLockTimeout: AutoLockTimeout = AutoLockTimeout.IMMEDIATE,
-    val hasPassword: Boolean = false
+    val hasPassword: Boolean = false,
+    val untitledDisplayMode: UntitledDisplayMode = UntitledDisplayMode.HIDE_TITLE,
+    val insertTimeFormat: InsertTimeFormat = InsertTimeFormat.NUMERIC_24H,
+    val insertDateFormat: InsertDateFormat = InsertDateFormat.NUMERIC
 )
 
 enum class StatsPeriod {

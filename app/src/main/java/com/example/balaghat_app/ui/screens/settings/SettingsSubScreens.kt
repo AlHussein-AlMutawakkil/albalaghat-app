@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,9 +59,12 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.balaghat_app.R
 import com.example.balaghat_app.domain.model.AppLanguage
+import com.example.balaghat_app.domain.model.InsertDateFormat
+import com.example.balaghat_app.domain.model.InsertTimeFormat
 import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.model.ThemeMode
+import com.example.balaghat_app.domain.model.UntitledDisplayMode
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.components.OneUiCard
 import com.example.balaghat_app.ui.components.OneUiDivider
@@ -73,7 +77,9 @@ import com.example.balaghat_app.ui.theme.BalaghatTheme
 import com.example.balaghat_app.ui.theme.ChartSeriesPalette
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -184,6 +190,129 @@ fun WeekStartSelectionScreen(
                 )
                 if (index < orderedDays.lastIndex) {
                     OneUiDivider()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DisplayAndEditorSettingsScreen(
+    onBack: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel()
+) {
+    val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val locale = remember(preferences.language) { Locale.forLanguageTag(preferences.language.tag) }
+    val sampleTime = remember { LocalTime.of(14, 30) }
+    val sampleDate = remember { LocalDate.of(2026, 11, 28) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BalaghatTheme.colors.background)
+            .navigationBarsPadding()
+    ) {
+        OneUiTopBar(
+            title = stringResource(R.string.settings_display_editor),
+            showBack = true,
+            onBackClick = onBack
+        )
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                OneUiCard(contentPaddingVertical = 8.dp) {
+                    Text(
+                        text = stringResource(R.string.settings_untitled_behavior_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = BalaghatTheme.colors.primaryText,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                    )
+                    val untitledOptions = listOf(
+                        Triple(
+                            UntitledDisplayMode.HIDE_TITLE,
+                            stringResource(R.string.settings_untitled_hide),
+                            stringResource(R.string.settings_untitled_hide_sub)
+                        ),
+                        Triple(
+                            UntitledDisplayMode.SHOW_FALLBACK_LABEL,
+                            stringResource(R.string.settings_untitled_label),
+                            stringResource(R.string.settings_untitled_label_sub)
+                        ),
+                        Triple(
+                            UntitledDisplayMode.FIRST_LINE_PREVIEW,
+                            stringResource(R.string.settings_untitled_first_line),
+                            stringResource(R.string.settings_untitled_first_line_sub)
+                        )
+                    )
+                    untitledOptions.forEachIndexed { index, (mode, title, subtitle) ->
+                        OneUiSelectionRow(
+                            title = title,
+                            subtitle = subtitle,
+                            selected = preferences.untitledDisplayMode == mode,
+                            onClick = { viewModel.setUntitledDisplayMode(mode) }
+                        )
+                        if (index < untitledOptions.lastIndex) {
+                            OneUiDivider()
+                        }
+                    }
+                }
+            }
+
+            item {
+                OneUiCard(contentPaddingVertical = 8.dp) {
+                    Text(
+                        text = stringResource(R.string.settings_insert_time_format_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = BalaghatTheme.colors.primaryText,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                    )
+                    val timeOptions = listOf(
+                        InsertTimeFormat.NUMERIC_24H to stringResource(R.string.format_time_numeric_24),
+                        InsertTimeFormat.NUMERIC_12H to stringResource(R.string.format_time_numeric_12),
+                        InsertTimeFormat.TEXTUAL to stringResource(R.string.format_time_textual)
+                    )
+                    timeOptions.forEachIndexed { index, (format, title) ->
+                        OneUiSelectionRow(
+                            title = title,
+                            subtitle = DateTimeUtils.formatTimeForInsert(sampleTime, format, locale),
+                            selected = preferences.insertTimeFormat == format,
+                            onClick = { viewModel.setInsertTimeFormat(format) }
+                        )
+                        if (index < timeOptions.lastIndex) {
+                            OneUiDivider()
+                        }
+                    }
+                }
+            }
+
+            item {
+                OneUiCard(contentPaddingVertical = 8.dp) {
+                    Text(
+                        text = stringResource(R.string.settings_insert_date_format_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = BalaghatTheme.colors.primaryText,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                    )
+                    val dateOptions = listOf(
+                        InsertDateFormat.NUMERIC to stringResource(R.string.format_date_numeric),
+                        InsertDateFormat.TEXTUAL_SHORT to stringResource(R.string.format_date_textual_short),
+                        InsertDateFormat.TEXTUAL_FULL to stringResource(R.string.format_date_textual_full)
+                    )
+                    dateOptions.forEachIndexed { index, (format, title) ->
+                        OneUiSelectionRow(
+                            title = title,
+                            subtitle = DateTimeUtils.formatDateForInsert(sampleDate, format, locale),
+                            selected = preferences.insertDateFormat == format,
+                            onClick = { viewModel.setInsertDateFormat(format) }
+                        )
+                        if (index < dateOptions.lastIndex) {
+                            OneUiDivider()
+                        }
+                    }
                 }
             }
         }

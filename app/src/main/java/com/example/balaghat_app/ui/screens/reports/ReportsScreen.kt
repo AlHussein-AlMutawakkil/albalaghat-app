@@ -84,8 +84,6 @@ fun ReportsScreen(
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val dayReports by viewModel.dayReports.collectAsStateWithLifecycle()
     val pagedGroupedReports = viewModel.pagedGroupedReports.collectAsLazyPagingItems()
-    val mapReports by viewModel.mapReportsWithLocations.collectAsStateWithLifecycle()
-    val reportsWithoutLocationCount by viewModel.reportsWithoutLocationCount.collectAsStateWithLifecycle()
     val dayCounts by viewModel.dayCounts.collectAsStateWithLifecycle()
     val types by viewModel.types.collectAsStateWithLifecycle()
     val sources by viewModel.sources.collectAsStateWithLifecycle()
@@ -155,8 +153,7 @@ fun ReportsScreen(
 
     val tabTitles = listOf(
         stringResource(R.string.tab_lists),
-        stringResource(R.string.tab_calendar),
-        stringResource(R.string.tab_map)
+        stringResource(R.string.tab_calendar)
     )
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -242,35 +239,24 @@ fun ReportsScreen(
                             filter = filter,
                             dayCounts = dayCounts,
                             weekStartDay = preferences.weekStartDay,
+                            untitledDisplayMode = preferences.untitledDisplayMode,
                             locale = locale,
                             onSelectDate = viewModel::selectDate,
                             onOpenReport = onOpenReport
                         )
                     }
 
-                    1 -> {
+                    else -> {
                         ReportsCalendarTab(
                             selectedDate = selectedDate,
                             dayReports = dayReports,
                             dayCounts = dayCounts,
                             weekStartDay = preferences.weekStartDay,
+                            untitledDisplayMode = preferences.untitledDisplayMode,
                             locale = locale,
                             onSelectDate = viewModel::selectDate,
                             onOpenReport = onOpenReport,
                             onCreateReportForDate = onCreateReportForDate
-                        )
-                    }
-
-                    else -> {
-                        ReportsMapTab(
-                            reportsWithLocations = mapReports,
-                            reportsWithoutLocationCount = reportsWithoutLocationCount,
-                            hasLocationPermission = viewModel.hasLocationPermission(),
-                            onRequestMyLocation = viewModel::fetchCurrentPoint,
-                            onOpenReport = onOpenReport,
-                            onViewReportsWithoutLocation = {
-                                viewModel.applyExternalFilter(ReportFilter(onlyWithoutLocation = true))
-                            }
                         )
                     }
                 }

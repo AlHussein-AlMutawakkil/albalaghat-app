@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.balaghat_app.R
 import com.example.balaghat_app.domain.model.ReportWithDetails
+import com.example.balaghat_app.domain.model.UntitledDisplayMode
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.components.OneUiDivider
 import com.example.balaghat_app.ui.components.OneUiEmptyState
@@ -69,6 +70,7 @@ fun ReportsCalendarTab(
     dayReports: List<ReportWithDetails>,
     dayCounts: Map<LocalDate, Int>,
     weekStartDay: DayOfWeek,
+    untitledDisplayMode: UntitledDisplayMode,
     locale: Locale,
     onSelectDate: (LocalDate) -> Unit,
     onOpenReport: (Long) -> Unit,
@@ -209,6 +211,7 @@ fun ReportsCalendarTab(
                         DailyNoteReportItem(
                             item = item,
                             showFullDate = false,
+                            untitledDisplayMode = untitledDisplayMode,
                             onClick = {
                                 sheetDate = null
                                 onOpenReport(item.report.id)

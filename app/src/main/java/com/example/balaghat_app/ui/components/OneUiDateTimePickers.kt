@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -23,6 +25,8 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.balaghat_app.R
+import com.example.balaghat_app.domain.model.InsertDateFormat
+import com.example.balaghat_app.domain.model.InsertTimeFormat
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.theme.BalaghatDimens
 import com.example.balaghat_app.ui.theme.BalaghatTheme
@@ -219,17 +225,25 @@ fun MonthlyCalendarGrid(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun OneUiDatePickerSheet(
     initialDate: LocalDate,
     weekStartDay: DayOfWeek,
     locale: Locale,
     onDateSelected: (LocalDate) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    titleText: String? = null,
+    initialInsertFormat: InsertDateFormat? = null,
+    onInsertFormatted: ((LocalDate, InsertDateFormat) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var displayedMonth by remember(initialDate) { mutableStateOf(YearMonth.from(initialDate)) }
+    var activeDate by remember(initialDate) { mutableStateOf(initialDate) }
+    var activeFormat by remember(initialInsertFormat) {
+        mutableStateOf(initialInsertFormat ?: InsertDateFormat.NUMERIC)
+    }
+    val isInsertMode = onInsertFormatted != null && initialInsertFormat != null
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -246,39 +260,111 @@ fun OneUiDatePickerSheet(
                 .padding(bottom = 24.dp)
         ) {
             Text(
-                text = stringResource(R.string.label_pick_date),
+                text = titleText ?: stringResource(R.string.label_pick_date),
                 style = MaterialTheme.typography.titleMedium,
                 color = BalaghatTheme.colors.primaryText,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
             )
             MonthlyCalendarGrid(
                 displayedMonth = displayedMonth,
-                selectedDate = initialDate,
+                selectedDate = activeDate,
                 weekStartDay = weekStartDay,
                 locale = locale,
                 onSelectDate = { date ->
-                    onDateSelected(date)
-                    onDismiss()
+                    if (isInsertMode) {
+                        activeDate = date
+                    } else {
+                        onDateSelected(date)
+                        onDismiss()
+                    }
                 },
                 onPreviousMonth = { displayedMonth = displayedMonth.minusMonths(1) },
                 onNextMonth = { displayedMonth = displayedMonth.plusMonths(1) },
                 onTodayClick = {
                     val today = LocalDate.now()
                     displayedMonth = YearMonth.from(today)
-                    onDateSelected(today)
-                    onDismiss()
+                    if (isInsertMode) {
+                        activeDate = today
+                    } else {
+                        onDateSelected(today)
+                        onDismiss()
+                    }
                 }
             )
+
+            if (isInsertMode) {
+                Spacer(modifier = Modifier.height(12.dp))
+                val formatOptions = listOf(
+                    InsertDateFormat.NUMERIC to stringResource(R.string.format_short_numeric),
+                    InsertDateFormat.TEXTUAL_SHORT to stringResource(R.string.format_short_textual),
+                    InsertDateFormat.TEXTUAL_FULL to stringResource(R.string.format_short_textual_full)
+                )
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    formatOptions.forEach { (fmt, label) ->
+                        PickerFormatChip(
+                            label = label,
+                            selected = activeFormat == fmt,
+                            onClick = { activeFormat = fmt }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = BalaghatTheme.colors.tabContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                ) {
+                    Text(
+                        text = DateTimeUtils.formatDateForInsert(activeDate, activeFormat, locale),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BalaghatTheme.colors.primaryText,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                Button(
+                    onClick = {
+                        onInsertFormatted?.invoke(activeDate, activeFormat)
+                        onDismiss()
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BalaghatTheme.colors.accent,
+                        contentColor = BalaghatTheme.colors.onAccent
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .height(46.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_insert),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                    )
+                }
+            }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun OneUiTimePickerDialog(
     initialTime: LocalTime,
     onTimeSelected: (LocalTime) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    titleText: String? = null,
+    locale: Locale = Locale.getDefault(),
+    initialInsertFormat: InsertTimeFormat? = null,
+    onInsertFormatted: ((LocalTime, InsertTimeFormat) -> Unit)? = null
 ) {
     val state = rememberTimePickerState(
         initialHour = initialTime.hour,
@@ -286,6 +372,10 @@ fun OneUiTimePickerDialog(
         is24Hour = true
     )
     var useKeyboardInput by remember { mutableStateOf(false) }
+    var activeFormat by remember(initialInsertFormat) {
+        mutableStateOf(initialInsertFormat ?: InsertTimeFormat.NUMERIC_24H)
+    }
+    val isInsertMode = onInsertFormatted != null && initialInsertFormat != null
 
     val pickerColors = TimePickerDefaults.colors(
         clockDialColor = BalaghatTheme.colors.background,
@@ -324,7 +414,7 @@ fun OneUiTimePickerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = stringResource(R.string.label_pick_time),
+                        text = titleText ?: stringResource(R.string.label_pick_time),
                         style = MaterialTheme.typography.titleMedium,
                         color = BalaghatTheme.colors.primaryText
                     )
@@ -348,6 +438,42 @@ fun OneUiTimePickerDialog(
                     }
                 }
 
+                if (isInsertMode) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val formatOptions = listOf(
+                        InsertTimeFormat.NUMERIC_24H to stringResource(R.string.format_short_numeric_24),
+                        InsertTimeFormat.NUMERIC_12H to stringResource(R.string.format_short_numeric_12),
+                        InsertTimeFormat.TEXTUAL to stringResource(R.string.format_short_textual)
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        formatOptions.forEach { (fmt, label) ->
+                            PickerFormatChip(
+                                label = label,
+                                selected = activeFormat == fmt,
+                                onClick = { activeFormat = fmt }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = BalaghatTheme.colors.tabContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val previewTime = LocalTime.of(state.hour, state.minute)
+                        Text(
+                            text = DateTimeUtils.formatTimeForInsert(previewTime, activeFormat, locale),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = BalaghatTheme.colors.primaryText,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Row(
@@ -362,17 +488,46 @@ fun OneUiTimePickerDialog(
                     }
                     TextButton(
                         onClick = {
-                            onTimeSelected(LocalTime.of(state.hour, state.minute))
+                            val chosen = LocalTime.of(state.hour, state.minute)
+                            if (isInsertMode) {
+                                onInsertFormatted?.invoke(chosen, activeFormat)
+                            } else {
+                                onTimeSelected(chosen)
+                            }
                             onDismiss()
                         }
                     ) {
                         Text(
-                            text = stringResource(R.string.action_confirm),
+                            text = stringResource(
+                                if (isInsertMode) R.string.action_insert else R.string.action_confirm
+                            ),
                             color = BalaghatTheme.colors.accent
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PickerFormatChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (selected) BalaghatTheme.colors.accent else BalaghatTheme.colors.tabContainer,
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) BalaghatTheme.colors.onAccent else BalaghatTheme.colors.primaryText,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        )
     }
 }

@@ -131,6 +131,22 @@ object ListFormattingUtils {
         }
     }
 
+    fun insertTextAtCursor(value: TextFieldValue, snippet: String): TextFieldValue {
+        val text = value.text
+        val start = value.selection.min.coerceIn(0, text.length)
+        val end = value.selection.max.coerceIn(0, text.length)
+        val updated = buildString {
+            append(text, 0, start)
+            append(snippet)
+            append(text, end, text.length)
+        }
+        val cursor = (start + snippet.length).coerceIn(0, updated.length)
+        return TextFieldValue(
+            text = updated,
+            selection = TextRange(cursor)
+        )
+    }
+
     private inline fun transformCurrentLines(
         value: TextFieldValue,
         transform: (List<String>) -> List<String>

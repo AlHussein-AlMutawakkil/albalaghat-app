@@ -11,6 +11,7 @@ object BalaghatRoutes {
     const val SETTINGS_THEME = "settings_theme"
     const val SETTINGS_LANGUAGE = "settings_language"
     const val SETTINGS_WEEK_START = "settings_week_start"
+    const val SETTINGS_DISPLAY_EDITOR = "settings_display_editor"
     const val SETTINGS_BACKUP = "settings_backup"
     const val SETTINGS_TRASH = "settings_trash"
     const val SETTINGS_PERMISSIONS = "settings_permissions"

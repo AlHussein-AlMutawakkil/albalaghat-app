@@ -11,7 +11,10 @@ import com.example.balaghat_app.domain.model.AppLanguage
 import com.example.balaghat_app.domain.model.AppLockMode
 import com.example.balaghat_app.domain.model.AppPreferences
 import com.example.balaghat_app.domain.model.AutoLockTimeout
+import com.example.balaghat_app.domain.model.InsertDateFormat
+import com.example.balaghat_app.domain.model.InsertTimeFormat
 import com.example.balaghat_app.domain.model.ThemeMode
+import com.example.balaghat_app.domain.model.UntitledDisplayMode
 import com.example.balaghat_app.domain.repository.PreferencesRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +44,9 @@ class AppPreferencesRepositoryImpl @Inject constructor(
         val AUTO_LOCK_TIMEOUT = stringPreferencesKey("auto_lock_timeout")
         val PASSWORD_HASH = stringPreferencesKey("app_lock_password_hash")
         val PASSWORD_SALT = stringPreferencesKey("app_lock_password_salt")
+        val UNTITLED_DISPLAY_MODE = stringPreferencesKey("untitled_display_mode")
+        val INSERT_TIME_FORMAT = stringPreferencesKey("insert_time_format")
+        val INSERT_DATE_FORMAT = stringPreferencesKey("insert_date_format")
     }
 
     override val preferences: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
@@ -66,13 +72,28 @@ class AppPreferencesRepositoryImpl @Inject constructor(
 
         val hasPassword = !prefs[Keys.PASSWORD_HASH].isNullOrBlank()
 
+        val untitledDisplayMode = prefs[Keys.UNTITLED_DISPLAY_MODE]?.let { raw ->
+            UntitledDisplayMode.entries.firstOrNull { it.name == raw }
+        } ?: UntitledDisplayMode.HIDE_TITLE
+
+        val insertTimeFormat = prefs[Keys.INSERT_TIME_FORMAT]?.let { raw ->
+            InsertTimeFormat.entries.firstOrNull { it.name == raw }
+        } ?: InsertTimeFormat.NUMERIC_24H
+
+        val insertDateFormat = prefs[Keys.INSERT_DATE_FORMAT]?.let { raw ->
+            InsertDateFormat.entries.firstOrNull { it.name == raw }
+        } ?: InsertDateFormat.NUMERIC
+
         AppPreferences(
             themeMode = themeMode,
             language = language,
             weekStartDay = weekStartDay,
             appLockMode = lockMode,
             autoLockTimeout = autoLockTimeout,
-            hasPassword = hasPassword
+            hasPassword = hasPassword,
+            untitledDisplayMode = untitledDisplayMode,
+            insertTimeFormat = insertTimeFormat,
+            insertDateFormat = insertDateFormat
         )
     }
 
@@ -133,6 +154,24 @@ class AppPreferencesRepositoryImpl @Inject constructor(
             prefs.remove(Keys.PASSWORD_HASH)
             prefs.remove(Keys.PASSWORD_SALT)
             prefs[Keys.APP_LOCK_MODE] = AppLockMode.DISABLED.name
+        }
+    }
+
+    override suspend fun setUntitledDisplayMode(mode: UntitledDisplayMode) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.UNTITLED_DISPLAY_MODE] = mode.name
+        }
+    }
+
+    override suspend fun setInsertTimeFormat(format: InsertTimeFormat) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.INSERT_TIME_FORMAT] = format.name
+        }
+    }
+
+    override suspend fun setInsertDateFormat(format: InsertDateFormat) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.INSERT_DATE_FORMAT] = format.name
         }
     }
 

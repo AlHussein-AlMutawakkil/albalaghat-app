@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Source
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -48,6 +49,7 @@ fun SettingsScreen(
     onOpenTrash: () -> Unit,
     onOpenTheme: () -> Unit,
     onOpenLanguage: () -> Unit,
+    onOpenDisplayEditor: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenAppLock: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -164,6 +166,13 @@ fun SettingsScreen(
                         leadingIcon = Icons.Filled.Language,
                         showChevron = false,
                         onClick = onOpenLanguage
+                    )
+                    OneUiDivider()
+                    OneUiListRow(
+                        title = stringResource(R.string.settings_display_editor),
+                        leadingIcon = Icons.Filled.Tune,
+                        showChevron = false,
+                        onClick = onOpenDisplayEditor
                     )
                 }
             }

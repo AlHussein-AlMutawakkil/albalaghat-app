@@ -6,8 +6,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,13 +40,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.PhotoCamera
@@ -91,6 +95,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -101,11 +106,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.example.balaghat_app.R
 import com.example.balaghat_app.domain.model.AttachmentKind
+import com.example.balaghat_app.domain.model.InsertDateFormat
+import com.example.balaghat_app.domain.model.InsertTimeFormat
 import com.example.balaghat_app.domain.model.ReportAttachment
 import com.example.balaghat_app.domain.model.ReportLimits
 import com.example.balaghat_app.domain.model.ReportLocation
 import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
+import com.example.balaghat_app.domain.util.CoordinatesUtils
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.components.OneUiDatePickerSheet
 import com.example.balaghat_app.ui.components.OneUiDivider
@@ -115,16 +123,15 @@ import com.example.balaghat_app.ui.components.OneUiTimePickerDialog
 import com.example.balaghat_app.ui.components.OneUiTopBar
 import com.example.balaghat_app.ui.components.performDeleteHaptic
 import com.example.balaghat_app.ui.components.performLightConfirmHaptic
-import com.example.balaghat_app.ui.map.MapLocationPickerDialog
-import com.example.balaghat_app.ui.map.OsmdroidSupport
 import com.example.balaghat_app.ui.theme.BalaghatDimens
 import com.example.balaghat_app.ui.theme.BalaghatTheme
 import kotlinx.coroutines.launch
-import org.osmdroid.util.GeoPoint
 import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun ReportEditorScreen(
     onClose: () -> Unit,
@@ -165,16 +172,25 @@ fun ReportEditorScreen(
     var showMoreMenu by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    var showInsertTimePicker by remember { mutableStateOf(false) }
+    var showInsertDatePicker by remember { mutableStateOf(false) }
+    var showTimeFormatMenu by remember { mutableStateOf(false) }
+    var showDateFormatMenu by remember { mutableStateOf(false) }
+    var pendingTimeInsertFormat by remember(preferences.insertTimeFormat) {
+        mutableStateOf(preferences.insertTimeFormat)
+    }
+    var pendingDateInsertFormat by remember(preferences.insertDateFormat) {
+        mutableStateOf(preferences.insertDateFormat)
+    }
     var showTypeSheet by remember { mutableStateOf(false) }
     var showNewTypeDialog by remember { mutableStateOf(false) }
     var showSourceSheet by remember { mutableStateOf(false) }
     var showNewSourceDialog by remember { mutableStateOf(false) }
     var showAttachmentSheet by remember { mutableStateOf(false) }
     var showLocationSheet by remember { mutableStateOf(false) }
-    var showMapPicker by remember { mutableStateOf(false) }
+    var showManualCoordinatesDialog by remember { mutableStateOf(false) }
     var showCameraRationale by remember { mutableStateOf(false) }
     var showLocationRationale by remember { mutableStateOf(false) }
-    var pendingLocationForMapCallback by remember { mutableStateOf<((GeoPoint) -> Unit)?>(null) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
 
     val typeNameRequiredMsg = stringResource(R.string.error_type_name_required)
@@ -185,6 +201,16 @@ fun ReportEditorScreen(
     val attachmentLimitMsg = stringResource(R.string.error_attachment_limit)
     val locationLimitMsg = stringResource(R.string.error_location_limit)
     val copyAttachmentErrorMsg = stringResource(R.string.error_copy_attachment)
+    val locale = remember(preferences.language) {
+        Locale.forLanguageTag(preferences.language.tag)
+    }
+
+    val insertSnippetIntoDescription: (String) -> Unit = { snippet ->
+        val updated = ListFormattingUtils.insertTextAtCursor(descriptionField, snippet)
+        descriptionField = updated
+        viewModel.updateDescription(updated.text)
+        runCatching { descriptionFocusRequester.requestFocus() }
+    }
 
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
@@ -247,28 +273,16 @@ fun ReportEditorScreen(
     ) { results ->
         val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        val mapCallback = pendingLocationForMapCallback
-        pendingLocationForMapCallback = null
 
         if (!granted) {
             scope.launch { snackbarHostState.showSnackbar(locationDeniedMsg) }
             return@rememberLauncherForActivityResult
         }
 
-        if (mapCallback != null) {
-            viewModel.fetchCurrentCoordinates { coords ->
-                if (coords == null) {
-                    scope.launch { snackbarHostState.showSnackbar(locationUnavailableMsg) }
-                } else {
-                    mapCallback(GeoPoint(coords.latitude, coords.longitude))
-                }
-            }
-        } else {
-            viewModel.addCurrentLocation(
-                onLimitReached = { scope.launch { snackbarHostState.showSnackbar(locationLimitMsg) } },
-                onUnavailable = { scope.launch { snackbarHostState.showSnackbar(locationUnavailableMsg) } }
-            )
-        }
+        viewModel.addCurrentLocation(
+            onLimitReached = { scope.launch { snackbarHostState.showSnackbar(locationLimitMsg) } },
+            onUnavailable = { scope.launch { snackbarHostState.showSnackbar(locationUnavailableMsg) } }
+        )
     }
 
     val attemptClose = {
@@ -340,12 +354,176 @@ fun ReportEditorScreen(
                             tint = BalaghatTheme.colors.primaryText
                         )
                     }
-                    IconButton(onClick = { showTimePicker = true }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Schedule,
-                            contentDescription = stringResource(R.string.label_time),
-                            tint = BalaghatTheme.colors.primaryText
-                        )
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .combinedClickable(
+                                    onClick = {
+                                        pendingTimeInsertFormat = preferences.insertTimeFormat
+                                        showInsertTimePicker = true
+                                    },
+                                    onLongClick = {
+                                        view.performLightConfirmHaptic()
+                                        showTimeFormatMenu = true
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Schedule,
+                                contentDescription = stringResource(R.string.label_insert_time),
+                                tint = BalaghatTheme.colors.primaryText
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = showTimeFormatMenu,
+                            onDismissRequest = { showTimeFormatMenu = false },
+                            containerColor = BalaghatTheme.colors.card
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.action_insert_now_time),
+                                        color = BalaghatTheme.colors.primaryText,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                },
+                                onClick = {
+                                    showTimeFormatMenu = false
+                                    insertSnippetIntoDescription(
+                                        DateTimeUtils.formatTimeForInsert(
+                                            LocalTime.now(),
+                                            preferences.insertTimeFormat,
+                                            locale
+                                        )
+                                    )
+                                }
+                            )
+                            HorizontalDivider(thickness = 0.6.dp, color = BalaghatTheme.colors.divider)
+                            val timeFormats = listOf(
+                                InsertTimeFormat.NUMERIC_24H to stringResource(R.string.format_time_numeric_24),
+                                InsertTimeFormat.NUMERIC_12H to stringResource(R.string.format_time_numeric_12),
+                                InsertTimeFormat.TEXTUAL to stringResource(R.string.format_time_textual)
+                            )
+                            timeFormats.forEach { (fmt, label) ->
+                                val selected = preferences.insertTimeFormat == fmt
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = label,
+                                            color = BalaghatTheme.colors.primaryText
+                                        )
+                                    },
+                                    trailingIcon = if (selected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Check,
+                                                contentDescription = null,
+                                                tint = BalaghatTheme.colors.accent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        showTimeFormatMenu = false
+                                        viewModel.setInsertTimeFormat(fmt)
+                                        pendingTimeInsertFormat = fmt
+                                        showInsertTimePicker = true
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .combinedClickable(
+                                    onClick = {
+                                        pendingDateInsertFormat = preferences.insertDateFormat
+                                        showInsertDatePicker = true
+                                    },
+                                    onLongClick = {
+                                        view.performLightConfirmHaptic()
+                                        showDateFormatMenu = true
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CalendarToday,
+                                contentDescription = stringResource(R.string.label_insert_date),
+                                tint = BalaghatTheme.colors.primaryText
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = showDateFormatMenu,
+                            onDismissRequest = { showDateFormatMenu = false },
+                            containerColor = BalaghatTheme.colors.card
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.action_insert_today_date),
+                                        color = BalaghatTheme.colors.primaryText,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                },
+                                onClick = {
+                                    showDateFormatMenu = false
+                                    insertSnippetIntoDescription(
+                                        DateTimeUtils.formatDateForInsert(
+                                            LocalDate.now(),
+                                            preferences.insertDateFormat,
+                                            locale
+                                        )
+                                    )
+                                }
+                            )
+                            HorizontalDivider(thickness = 0.6.dp, color = BalaghatTheme.colors.divider)
+                            val dateFormats = listOf(
+                                InsertDateFormat.NUMERIC to stringResource(R.string.format_date_numeric),
+                                InsertDateFormat.TEXTUAL_SHORT to stringResource(R.string.format_date_textual_short),
+                                InsertDateFormat.TEXTUAL_FULL to stringResource(R.string.format_date_textual_full)
+                            )
+                            dateFormats.forEach { (fmt, label) ->
+                                val selected = preferences.insertDateFormat == fmt
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = label,
+                                            color = BalaghatTheme.colors.primaryText
+                                        )
+                                    },
+                                    trailingIcon = if (selected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Check,
+                                                contentDescription = null,
+                                                tint = BalaghatTheme.colors.accent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        showDateFormatMenu = false
+                                        viewModel.setInsertDateFormat(fmt)
+                                        pendingDateInsertFormat = fmt
+                                        showInsertDatePicker = true
+                                    }
+                                )
+                            }
+                        }
                     }
                     IconButton(
                         onClick = {
@@ -693,7 +871,7 @@ fun ReportEditorScreen(
         OneUiDatePickerSheet(
             initialDate = uiState.selectedDate,
             weekStartDay = preferences.weekStartDay,
-            locale = Locale.forLanguageTag(preferences.language.tag),
+            locale = locale,
             onDateSelected = viewModel::updateDate,
             onDismiss = { showDatePicker = false }
         )
@@ -704,6 +882,41 @@ fun ReportEditorScreen(
             initialTime = uiState.selectedTime,
             onTimeSelected = viewModel::updateTime,
             onDismiss = { showTimePicker = false }
+        )
+    }
+
+    if (showInsertDatePicker) {
+        OneUiDatePickerSheet(
+            initialDate = LocalDate.now(),
+            weekStartDay = preferences.weekStartDay,
+            locale = locale,
+            onDateSelected = {},
+            onDismiss = { showInsertDatePicker = false },
+            titleText = stringResource(R.string.label_insert_date),
+            initialInsertFormat = pendingDateInsertFormat,
+            onInsertFormatted = { date, format ->
+                viewModel.setInsertDateFormat(format)
+                insertSnippetIntoDescription(
+                    DateTimeUtils.formatDateForInsert(date, format, locale)
+                )
+            }
+        )
+    }
+
+    if (showInsertTimePicker) {
+        OneUiTimePickerDialog(
+            initialTime = LocalTime.now().withSecond(0).withNano(0),
+            onTimeSelected = {},
+            onDismiss = { showInsertTimePicker = false },
+            titleText = stringResource(R.string.label_insert_time),
+            locale = locale,
+            initialInsertFormat = pendingTimeInsertFormat,
+            onInsertFormatted = { time, format ->
+                viewModel.setInsertTimeFormat(format)
+                insertSnippetIntoDescription(
+                    DateTimeUtils.formatTimeForInsert(time, format, locale)
+                )
+            }
         )
     }
 
@@ -856,45 +1069,28 @@ fun ReportEditorScreen(
                                 onUnavailable = { scope.launch { snackbarHostState.showSnackbar(locationUnavailableMsg) } }
                             )
                         } else {
-                            pendingLocationForMapCallback = null
                             showLocationRationale = true
                         }
                     }
                 )
                 OneUiDivider()
                 OneUiListRow(
-                    title = stringResource(R.string.label_pick_from_map),
-                    leadingIcon = Icons.Outlined.Map,
+                    title = stringResource(R.string.label_manual_coordinates),
+                    leadingIcon = Icons.Outlined.Edit,
                     showChevron = false,
                     onClick = {
                         showLocationSheet = false
-                        showMapPicker = true
+                        showManualCoordinatesDialog = true
                     }
                 )
             }
         }
     }
 
-    if (showMapPicker) {
-        val lastLocation = uiState.locations.lastOrNull()
-        MapLocationPickerDialog(
-            initialCenter = lastLocation?.let { GeoPoint(it.latitude, it.longitude) },
-            onRequestMyLocation = { onCenterFound ->
-                if (viewModel.hasLocationPermission()) {
-                    viewModel.fetchCurrentCoordinates { coords ->
-                        if (coords == null) {
-                            scope.launch { snackbarHostState.showSnackbar(locationUnavailableMsg) }
-                        } else {
-                            onCenterFound(GeoPoint(coords.latitude, coords.longitude))
-                        }
-                    }
-                } else {
-                    pendingLocationForMapCallback = onCenterFound
-                    showLocationRationale = true
-                }
-            },
+    if (showManualCoordinatesDialog) {
+        ManualCoordinatesDialog(
             onConfirm = { lat, lon, name ->
-                showMapPicker = false
+                showManualCoordinatesDialog = false
                 viewModel.addLocation(
                     latitude = lat,
                     longitude = lon,
@@ -902,7 +1098,7 @@ fun ReportEditorScreen(
                     onLimitReached = { scope.launch { snackbarHostState.showSnackbar(locationLimitMsg) } }
                 )
             },
-            onDismiss = { showMapPicker = false }
+            onDismiss = { showManualCoordinatesDialog = false }
         )
     }
 
@@ -940,7 +1136,6 @@ fun ReportEditorScreen(
         AlertDialog(
             onDismissRequest = {
                 showLocationRationale = false
-                pendingLocationForMapCallback = null
             },
             containerColor = BalaghatTheme.colors.card,
             title = { Text(text = stringResource(R.string.permission_location_title)) },
@@ -967,7 +1162,6 @@ fun ReportEditorScreen(
                 TextButton(
                     onClick = {
                         showLocationRationale = false
-                        pendingLocationForMapCallback = null
                     }
                 ) {
                     Text(
@@ -1134,7 +1328,7 @@ private fun EditorLocationChip(
     onRemove: () -> Unit
 ) {
     val label = location.name?.takeIf { it.isNotBlank() }
-        ?: OsmdroidSupport.formatCoordinates(location.latitude, location.longitude)
+        ?: CoordinatesUtils.format(location.latitude, location.longitude)
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -1316,6 +1510,125 @@ private fun NewCategoryDialog(
             TextButton(
                 onClick = { onConfirm(name) },
                 enabled = name.isNotBlank()
+            ) {
+                Text(
+                    text = stringResource(R.string.action_save),
+                    color = BalaghatTheme.colors.accent
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.action_cancel),
+                    color = BalaghatTheme.colors.secondaryText
+                )
+            }
+        }
+    )
+}
+
+@Composable
+private fun ManualCoordinatesDialog(
+    onConfirm: (latitude: Double, longitude: Double, name: String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var latitudeText by remember { mutableStateOf("") }
+    var longitudeText by remember { mutableStateOf("") }
+    var locationName by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    val invalidCoordinatesMsg = stringResource(R.string.error_invalid_coordinates)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BalaghatTheme.colors.card,
+        title = {
+            Text(
+                text = stringResource(R.string.label_manual_coordinates),
+                color = BalaghatTheme.colors.primaryText
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = latitudeText,
+                    onValueChange = { input ->
+                        val parsedPair = CoordinatesUtils.parsePair(input)
+                        if (parsedPair != null) {
+                            latitudeText = parsedPair.first.toString()
+                            longitudeText = parsedPair.second.toString()
+                        } else {
+                            latitudeText = input
+                        }
+                        errorMessage = null
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Next
+                    ),
+                    label = {
+                        Text(
+                            text = stringResource(R.string.label_latitude),
+                            color = BalaghatTheme.colors.secondaryText
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = longitudeText,
+                    onValueChange = { input ->
+                        longitudeText = input
+                        errorMessage = null
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Next
+                    ),
+                    label = {
+                        Text(
+                            text = stringResource(R.string.label_longitude),
+                            color = BalaghatTheme.colors.secondaryText
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = locationName,
+                    onValueChange = { locationName = it },
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.hint_location_name),
+                            color = BalaghatTheme.colors.secondaryText
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (!errorMessage.isNullOrBlank()) {
+                    Text(
+                        text = errorMessage.orEmpty(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = BalaghatTheme.colors.accent
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val lat = CoordinatesUtils.parseNumber(latitudeText)
+                    val lon = CoordinatesUtils.parseNumber(longitudeText)
+                    if (lat != null && lon != null &&
+                        CoordinatesUtils.isValidLatitude(lat) &&
+                        CoordinatesUtils.isValidLongitude(lon)
+                    ) {
+                        onConfirm(lat, lon, locationName.trim().ifBlank { null })
+                    } else {
+                        errorMessage = invalidCoordinatesMsg
+                    }
+                }
             ) {
                 Text(
                     text = stringResource(R.string.action_save),

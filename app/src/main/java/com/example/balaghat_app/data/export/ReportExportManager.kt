@@ -14,8 +14,8 @@ import android.text.TextPaint
 import com.example.balaghat_app.data.backup.BackupManager
 import com.example.balaghat_app.domain.model.AppLanguage
 import com.example.balaghat_app.domain.model.ReportWithDetails
+import com.example.balaghat_app.domain.util.CoordinatesUtils
 import com.example.balaghat_app.domain.util.DateTimeUtils
-import com.example.balaghat_app.ui.map.OsmdroidSupport
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -69,7 +69,7 @@ class ReportExportManager @Inject constructor(
                 XlsxWriter.ColumnSpec("المصدر", 18),
                 XlsxWriter.ColumnSpec("العنوان", 28),
                 XlsxWriter.ColumnSpec("التفاصيل", 45),
-                XlsxWriter.ColumnSpec("المواقع", 34),
+                XlsxWriter.ColumnSpec("الإحداثيات", 34),
                 XlsxWriter.ColumnSpec("المرفقات", 12)
             )
         } else {
@@ -80,14 +80,14 @@ class ReportExportManager @Inject constructor(
                 XlsxWriter.ColumnSpec("Source", 18),
                 XlsxWriter.ColumnSpec("Title", 28),
                 XlsxWriter.ColumnSpec("Description", 45),
-                XlsxWriter.ColumnSpec("Locations", 34),
+                XlsxWriter.ColumnSpec("Coordinates", 34),
                 XlsxWriter.ColumnSpec("Attachments", 12)
             )
         }
 
         val rows = reports.map { item ->
             val locationsText = item.locations.joinToString(" | ") { loc ->
-                val coords = OsmdroidSupport.formatCoordinates(loc.latitude, loc.longitude)
+                val coords = CoordinatesUtils.format(loc.latitude, loc.longitude)
                 if (!loc.name.isNullOrBlank()) "${loc.name} ($coords)" else coords
             }
             listOf(
@@ -250,9 +250,9 @@ class ReportExportManager @Inject constructor(
                     } else null
 
                     val locText = if (item.locations.isNotEmpty()) {
-                        val prefix = if (isArabic) "المواقع: " else "Locations: "
+                        val prefix = if (isArabic) "الإحداثيات: " else "Coordinates: "
                         prefix + item.locations.joinToString(" | ") { loc ->
-                            val coords = OsmdroidSupport.formatCoordinates(loc.latitude, loc.longitude)
+                            val coords = CoordinatesUtils.format(loc.latitude, loc.longitude)
                             if (!loc.name.isNullOrBlank()) "${loc.name} ($coords)" else coords
                         }
                     } else null

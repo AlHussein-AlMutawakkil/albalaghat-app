@@ -9,7 +9,6 @@ import androidx.paging.insertSeparators
 import androidx.paging.map
 import com.example.balaghat_app.data.export.ExportFormat
 import com.example.balaghat_app.data.export.ReportExportManager
-import com.example.balaghat_app.data.location.LocationHelper
 import com.example.balaghat_app.domain.model.AppPreferences
 import com.example.balaghat_app.domain.model.ReportFilter
 import com.example.balaghat_app.domain.model.ReportSource
@@ -33,7 +32,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import org.osmdroid.util.GeoPoint
 import java.time.LocalDate
 import java.time.YearMonth
 import javax.inject.Inject
@@ -51,7 +49,6 @@ class ReportsViewModel @Inject constructor(
     typeRepository: TypeRepository,
     sourceRepository: SourceRepository,
     preferencesRepository: PreferencesRepository,
-    private val locationHelper: LocationHelper,
     private val exportManager: ReportExportManager
 ) : ViewModel() {
 
@@ -135,27 +132,6 @@ class ReportsViewModel @Inject constructor(
         }
         .cachedIn(viewModelScope)
 
-    val mapReportsWithLocations: StateFlow<List<ReportWithDetails>> = _filter
-        .flatMapLatest { activeFilter ->
-            reportRepository.observeFilteredReports(
-                activeFilter.copy(onlyWithoutLocation = false)
-            )
-        }
-        .map { list -> list.filter { it.locations.isNotEmpty() } }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000L),
-            initialValue = emptyList()
-        )
-
-    val reportsWithoutLocationCount: StateFlow<Int> = reportRepository
-        .observeReportsWithoutLocationCount()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000L),
-            initialValue = 0
-        )
-
     private val calendarRangeStart = DateTimeUtils.startOfMonthMillis(YearMonth.now().minusMonths(24))
     private val calendarRangeEnd = DateTimeUtils.endOfMonthMillis(YearMonth.now().plusMonths(12))
 
@@ -187,7 +163,7 @@ class ReportsViewModel @Inject constructor(
         )
 
     fun selectTab(index: Int) {
-        _selectedTab.value = index.coerceIn(0, 2)
+        _selectedTab.value = index.coerceIn(0, 1)
     }
 
     fun selectDate(date: LocalDate) {
@@ -209,15 +185,6 @@ class ReportsViewModel @Inject constructor(
     fun applyExternalFilter(newFilter: ReportFilter) {
         _filter.value = newFilter
         _selectedTab.value = 0
-    }
-
-    fun hasLocationPermission(): Boolean = locationHelper.hasLocationPermission()
-
-    fun fetchCurrentPoint(onResult: (GeoPoint?) -> Unit) {
-        viewModelScope.launch {
-            val coords = locationHelper.getCurrentCoordinates()
-            onResult(coords?.let { GeoPoint(it.latitude, it.longitude) })
-        }
     }
 
     fun checkCanExport(
