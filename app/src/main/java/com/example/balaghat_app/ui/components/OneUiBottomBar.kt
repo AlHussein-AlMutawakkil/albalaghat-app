@@ -83,7 +83,7 @@ fun OneUiBottomBar(
                     )
                     val pillColor by animateColorAsState(
                         targetValue = if (selected) {
-                            BalaghatTheme.colors.tabContainer
+                            BalaghatTheme.colors.decorativeNavy
                         } else {
                             Color.Transparent
                         },

@@ -731,7 +731,7 @@ fun ReportEditorScreen(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = BalaghatTheme.colors.tabContainer,
+                        color = BalaghatTheme.colors.decorativeNavy,
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable { showTypeSheet = true }
@@ -757,7 +757,7 @@ fun ReportEditorScreen(
 
                     Surface(
                         shape = CircleShape,
-                        color = BalaghatTheme.colors.tabContainer,
+                        color = BalaghatTheme.colors.decorativeNavy,
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable { showSourceSheet = true }
@@ -1470,7 +1470,7 @@ private fun EditorLocationChip(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = BalaghatTheme.colors.tabContainer,
+        color = BalaghatTheme.colors.decorativeNavy,
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)

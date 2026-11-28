@@ -39,13 +39,17 @@ fun OneUiEmptyState(
             modifier = Modifier
                 .size(56.dp)
                 .clip(CircleShape)
-                .background(BalaghatTheme.colors.tabContainer),
+                .background(BalaghatTheme.colors.decorativeNavy),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = BalaghatTheme.colors.secondaryText,
+                tint = if (BalaghatTheme.colors.isDark) {
+                    BalaghatTheme.colors.primaryText.copy(alpha = 0.85f)
+                } else {
+                    BalaghatTheme.colors.secondaryText
+                },
                 modifier = Modifier.size(26.dp)
             )
         }

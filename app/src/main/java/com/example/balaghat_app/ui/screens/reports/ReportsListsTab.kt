@@ -451,7 +451,7 @@ fun DailyNoteReportItem(
         modifier = modifier
             .fillMaxWidth()
             .background(
-                if (isSelected) BalaghatTheme.colors.tabContainer.copy(alpha = 0.55f)
+                if (isSelected) BalaghatTheme.colors.decorativeNavy.copy(alpha = 0.65f)
                 else Color.Transparent
             )
             .combinedClickable(

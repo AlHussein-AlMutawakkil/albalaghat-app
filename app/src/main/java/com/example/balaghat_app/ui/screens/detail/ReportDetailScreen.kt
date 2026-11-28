@@ -229,7 +229,7 @@ fun ReportDetailScreen(
                                     ) {
                                         Surface(
                                             shape = CircleShape,
-                                            color = BalaghatTheme.colors.tabContainer
+                                            color = BalaghatTheme.colors.decorativeNavy
                                         ) {
                                             Text(
                                                 text = details.type.name,
@@ -241,12 +241,16 @@ fun ReportDetailScreen(
                                         details.source?.let { src ->
                                             Surface(
                                                 shape = CircleShape,
-                                                color = BalaghatTheme.colors.tabContainer
+                                                color = BalaghatTheme.colors.decorativeNavy
                                             ) {
                                                 Text(
                                                     text = src.name,
                                                     style = MaterialTheme.typography.labelMedium,
-                                                    color = BalaghatTheme.colors.secondaryText,
+                                                    color = if (BalaghatTheme.colors.isDark) {
+                                                        BalaghatTheme.colors.primaryText.copy(alpha = 0.85f)
+                                                    } else {
+                                                        BalaghatTheme.colors.secondaryText
+                                                    },
                                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                                 )
                                             }

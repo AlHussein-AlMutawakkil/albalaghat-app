@@ -338,7 +338,11 @@ private fun PeriodFilterPill(
     Box {
         Surface(
             shape = CircleShape,
-            color = BalaghatTheme.colors.card,
+            color = if (BalaghatTheme.colors.isDark) {
+                BalaghatTheme.colors.decorativeNavy
+            } else {
+                BalaghatTheme.colors.card
+            },
             modifier = Modifier
                 .clip(CircleShape)
                 .clickable(onClick = onOpen)

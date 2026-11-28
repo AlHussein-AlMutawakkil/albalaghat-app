@@ -42,6 +42,10 @@ fun BalaghatTheme(
         darkColorScheme(
             primary = palette.accent,
             onPrimary = palette.onAccent,
+            primaryContainer = palette.tabContainer,
+            onPrimaryContainer = palette.primaryText,
+            secondary = palette.accent,
+            onSecondary = palette.onAccent,
             background = palette.background,
             onBackground = palette.primaryText,
             surface = palette.card,
@@ -55,6 +59,10 @@ fun BalaghatTheme(
         lightColorScheme(
             primary = palette.accent,
             onPrimary = palette.onAccent,
+            primaryContainer = palette.tabContainer,
+            onPrimaryContainer = palette.primaryText,
+            secondary = palette.accent,
+            onSecondary = palette.onAccent,
             background = palette.background,
             onBackground = palette.primaryText,
             surface = palette.card,
