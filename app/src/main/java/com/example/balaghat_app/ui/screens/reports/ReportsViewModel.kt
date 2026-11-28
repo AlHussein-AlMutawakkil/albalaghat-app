@@ -64,6 +64,17 @@ class ReportsViewModel @Inject constructor(
     private val _isExporting = MutableStateFlow(false)
     val isExporting: StateFlow<Boolean> = _isExporting.asStateFlow()
 
+    private val _selectedReportIds = MutableStateFlow<Set<Long>>(emptySet())
+    val selectedReportIds: StateFlow<Set<Long>> = _selectedReportIds.asStateFlow()
+
+    val isSelectionMode: StateFlow<Boolean> = _selectedReportIds
+        .map { it.isNotEmpty() }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = false
+        )
+
     val types: StateFlow<List<ReportType>> = typeRepository.observeTypes()
         .stateIn(
             scope = viewModelScope,
@@ -164,6 +175,57 @@ class ReportsViewModel @Inject constructor(
 
     fun selectTab(index: Int) {
         _selectedTab.value = index.coerceIn(0, 1)
+        if (_selectedReportIds.value.isNotEmpty()) {
+            _selectedReportIds.value = emptySet()
+        }
+    }
+
+    fun startSelection(reportId: Long) {
+        _selectedReportIds.value = _selectedReportIds.value + reportId
+    }
+
+    fun toggleReportSelection(reportId: Long) {
+        val current = _selectedReportIds.value
+        _selectedReportIds.value = if (reportId in current) current - reportId else current + reportId
+    }
+
+    fun selectAll(reportIds: Collection<Long>) {
+        if (reportIds.isEmpty()) return
+        _selectedReportIds.value = reportIds.toSet()
+    }
+
+    fun clearSelection() {
+        _selectedReportIds.value = emptySet()
+    }
+
+    fun deleteSelectedReports(onDone: (Int) -> Unit = {}) {
+        val ids = _selectedReportIds.value.toList()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            reportRepository.deleteReports(ids)
+            _selectedReportIds.value = emptySet()
+            onDone(ids.size)
+        }
+    }
+
+    fun changeTypeForSelected(typeId: Long, onDone: (Int) -> Unit = {}) {
+        val ids = _selectedReportIds.value.toList()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            reportRepository.updateReportsType(ids, typeId)
+            _selectedReportIds.value = emptySet()
+            onDone(ids.size)
+        }
+    }
+
+    fun changeSourceForSelected(sourceId: Long?, onDone: (Int) -> Unit = {}) {
+        val ids = _selectedReportIds.value.toList()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            reportRepository.updateReportsSource(ids, sourceId)
+            _selectedReportIds.value = emptySet()
+            onDone(ids.size)
+        }
     }
 
     fun selectDate(date: LocalDate) {
@@ -192,6 +254,10 @@ class ReportsViewModel @Inject constructor(
         onEmpty: () -> Unit
     ) {
         if (_isExporting.value) return
+        if (_selectedReportIds.value.isNotEmpty()) {
+            onReady()
+            return
+        }
         viewModelScope.launch {
             val reports = reportRepository.observeFilteredReports(_filter.value).first()
             if (reports.isEmpty()) {
@@ -213,7 +279,12 @@ class ReportsViewModel @Inject constructor(
     ) {
         if (_isExporting.value) return
         viewModelScope.launch {
-            val reports = reportRepository.observeFilteredReports(_filter.value).first()
+            val selectedIds = _selectedReportIds.value.toList()
+            val reports = if (selectedIds.isNotEmpty()) {
+                reportRepository.getReportsByIds(selectedIds)
+            } else {
+                reportRepository.observeFilteredReports(_filter.value).first()
+            }
             if (reports.isEmpty()) {
                 onEmpty()
                 return@launch
@@ -230,7 +301,12 @@ class ReportsViewModel @Inject constructor(
                 )
             }
             _isExporting.value = false
-            result.onSuccess(onSuccess).onFailure { onError() }
+            result.onSuccess { count ->
+                if (selectedIds.isNotEmpty()) {
+                    _selectedReportIds.value = emptySet()
+                }
+                onSuccess(count)
+            }.onFailure { onError() }
         }
     }
 }

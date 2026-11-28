@@ -28,7 +28,11 @@ object DatabaseModule {
         BalaghatDatabase::class.java,
         BalaghatDatabase.DATABASE_NAME
     )
-        .addMigrations(BalaghatDatabase.MIGRATION_1_2, BalaghatDatabase.MIGRATION_2_3)
+        .addMigrations(
+            BalaghatDatabase.MIGRATION_1_2,
+            BalaghatDatabase.MIGRATION_2_3,
+            BalaghatDatabase.MIGRATION_3_4
+        )
         .addCallback(BalaghatDatabase.SEED_CALLBACK)
         .build()
 

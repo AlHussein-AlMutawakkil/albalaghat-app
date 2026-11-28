@@ -36,8 +36,14 @@ data class ReportAttachment(
     val id: Long = 0L,
     val reportId: Long = 0L,
     val filePath: String,
-    val kind: AttachmentKind
-)
+    val kind: AttachmentKind,
+    val displayName: String? = null,
+    val sizeBytes: Long? = null
+) {
+    fun resolvedDisplayName(): String =
+        displayName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: java.io.File(filePath).name
+}
 
 data class Report(
     val id: Long = 0L,

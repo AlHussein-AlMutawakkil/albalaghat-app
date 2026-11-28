@@ -61,6 +61,7 @@ fun BalaghatAppRoot(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val selectedReportsDate by reportsViewModel.selectedDate.collectAsStateWithLifecycle()
+    val isReportsSelectionMode by reportsViewModel.isSelectionMode.collectAsStateWithLifecycle()
 
     val bottomItems = listOf(
         BottomNavItem(
@@ -75,10 +76,8 @@ fun BalaghatAppRoot(
         )
     )
 
-    val showBottomBar = currentRoute in setOf(
-        BalaghatRoutes.HOME,
-        BalaghatRoutes.REPORTS
-    )
+    val showBottomBar = currentRoute == BalaghatRoutes.HOME ||
+        (currentRoute == BalaghatRoutes.REPORTS && !isReportsSelectionMode)
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -103,7 +102,8 @@ fun BalaghatAppRoot(
         },
         floatingActionButton = {
             AnimatedVisibility(
-                visible = currentRoute == BalaghatRoutes.HOME || currentRoute == BalaghatRoutes.REPORTS,
+                visible = currentRoute == BalaghatRoutes.HOME ||
+                    (currentRoute == BalaghatRoutes.REPORTS && !isReportsSelectionMode),
                 enter = scaleIn(tween(180)) + fadeIn(tween(180)),
                 exit = scaleOut(tween(150)) + fadeOut(tween(150))
             ) {

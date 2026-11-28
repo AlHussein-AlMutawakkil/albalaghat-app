@@ -6,8 +6,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,17 +22,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +51,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -88,6 +97,10 @@ fun ReportsListsTab(
     locale: Locale,
     onSelectDate: (LocalDate) -> Unit,
     onOpenReport: (Long) -> Unit,
+    selectedReportIds: Set<Long> = emptySet(),
+    isSelectionMode: Boolean = false,
+    onLongPressReport: (Long) -> Unit = {},
+    onToggleReportSelection: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isCalendarExpanded by rememberSaveable { mutableStateOf(false) }
@@ -305,11 +318,21 @@ fun ReportsListsTab(
                                 }
 
                                 is ReportListEntry.ReportItem -> {
+                                    val reportId = entry.details.report.id
                                     DailyNoteReportItem(
                                         item = entry.details,
                                         showFullDate = false,
                                         untitledDisplayMode = untitledDisplayMode,
-                                        onClick = { onOpenReport(entry.details.report.id) }
+                                        isSelectionMode = isSelectionMode,
+                                        isSelected = reportId in selectedReportIds,
+                                        onLongClick = { onLongPressReport(reportId) },
+                                        onClick = {
+                                            if (isSelectionMode) {
+                                                onToggleReportSelection(reportId)
+                                            } else {
+                                                onOpenReport(reportId)
+                                            }
+                                        }
                                     )
                                 }
 
@@ -342,11 +365,21 @@ fun ReportsListsTab(
                     items = dayReports,
                     key = { _, item -> item.report.id }
                 ) { index, item ->
+                    val reportId = item.report.id
                     DailyNoteReportItem(
                         item = item,
                         showFullDate = false,
                         untitledDisplayMode = untitledDisplayMode,
-                        onClick = { onOpenReport(item.report.id) }
+                        isSelectionMode = isSelectionMode,
+                        isSelected = reportId in selectedReportIds,
+                        onLongClick = { onLongPressReport(reportId) },
+                        onClick = {
+                            if (isSelectionMode) {
+                                onToggleReportSelection(reportId)
+                            } else {
+                                onOpenReport(reportId)
+                            }
+                        }
                     )
                     if (index < dayReports.lastIndex) {
                         OneUiDivider(inset = 24.dp)
@@ -389,13 +422,17 @@ private fun DateHeaderRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DailyNoteReportItem(
     item: ReportWithDetails,
     showFullDate: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    untitledDisplayMode: UntitledDisplayMode = UntitledDisplayMode.HIDE_TITLE
+    untitledDisplayMode: UntitledDisplayMode = UntitledDisplayMode.HIDE_TITLE,
+    isSelectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onLongClick: (() -> Unit)? = null
 ) {
     val untitledLabel = stringResource(R.string.untitled_report)
     val resolvedTitle = item.report.resolveTitle(
@@ -410,54 +447,98 @@ fun DailyNoteReportItem(
     val sourcePart = item.source?.let { " · ${it.name}" }.orEmpty()
     val metaText = "$datePrefix${item.type.name}$sourcePart · ${DateTimeUtils.formatTime(item.report.reportDate)}"
 
-    Column(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 14.dp)
+            .background(
+                if (isSelected) BalaghatTheme.colors.tabContainer.copy(alpha = 0.55f)
+                else Color.Transparent
+            )
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+            .padding(horizontal = 24.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            if (resolvedTitle != null) {
-                Text(
-                    text = resolvedTitle,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = BalaghatTheme.colors.primaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-            } else {
-                Spacer(modifier = Modifier.weight(1f))
+        if (isSelectionMode) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isSelected) BalaghatTheme.colors.accent
+                        else Color.Transparent
+                    )
+                    .then(
+                        if (!isSelected) {
+                            Modifier.border(
+                                width = 1.5.dp,
+                                color = BalaghatTheme.colors.secondaryText,
+                                shape = CircleShape
+                            )
+                        } else {
+                            Modifier
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isSelected) {
+                    Icon(
+                        imageVector = Icons.Outlined.Check,
+                        contentDescription = null,
+                        tint = BalaghatTheme.colors.onAccent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
-            Text(
-                text = metaText,
-                style = MaterialTheme.typography.labelMedium,
-                color = BalaghatTheme.colors.secondaryText,
-                maxLines = 1
-            )
+            Spacer(modifier = Modifier.width(14.dp))
         }
-        if (item.report.description.isNotBlank()) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = item.report.description,
-                style = if (resolvedTitle != null) {
-                    MaterialTheme.typography.bodyMedium
+
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                if (resolvedTitle != null) {
+                    Text(
+                        text = resolvedTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = BalaghatTheme.colors.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
                 } else {
-                    MaterialTheme.typography.bodyLarge
-                },
-                color = if (resolvedTitle != null) {
-                    BalaghatTheme.colors.secondaryText
-                } else {
-                    BalaghatTheme.colors.primaryText
-                },
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+                Text(
+                    text = metaText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = BalaghatTheme.colors.secondaryText,
+                    maxLines = 1
+                )
+            }
+            if (item.report.description.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = item.report.description,
+                    style = if (resolvedTitle != null) {
+                        MaterialTheme.typography.bodyMedium
+                    } else {
+                        MaterialTheme.typography.bodyLarge
+                    },
+                    color = if (resolvedTitle != null) {
+                        BalaghatTheme.colors.secondaryText
+                    } else {
+                        BalaghatTheme.colors.primaryText
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

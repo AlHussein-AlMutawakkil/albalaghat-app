@@ -25,5 +25,7 @@ data class AttachmentEntity(
     val id: Long = 0L,
     val reportId: Long,
     val filePath: String,
-    val kind: AttachmentKind
+    val kind: AttachmentKind,
+    val displayName: String? = null,
+    val sizeBytes: Long? = null
 )

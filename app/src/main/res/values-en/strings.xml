@@ -234,4 +234,22 @@
     <string name="format_short_numeric_12">12h</string>
     <string name="format_short_textual">Words</string>
     <string name="format_short_textual_full">Full words</string>
+    <string name="action_select_all">Select all</string>
+    <string name="bulk_selected_count">%1$d selected</string>
+    <string name="bulk_change_type">Change type</string>
+    <string name="bulk_change_source">Change source</string>
+    <string name="bulk_delete_title">Move selected reports to trash?</string>
+    <string name="bulk_delete_message">%1$d reports will be moved to the trash.</string>
+    <string name="bulk_deleted_success">Moved %1$d reports to trash</string>
+    <string name="bulk_updated_success">Updated %1$d reports</string>
+    <string name="edit_coordinates_title">Edit coordinates</string>
+    <string name="extract_coordinates_action">Extract from text</string>
+    <string name="extract_coordinates_title">Extracted coordinates</string>
+    <string name="extract_coordinates_found">Found %1$d new coordinate(s) in description</string>
+    <string name="extract_coordinates_added">Added %1$d coordinate(s) to report</string>
+    <string name="extract_coordinates_none">No new coordinates found in description</string>
+    <string name="coord_format_dd">Decimal (DD)</string>
+    <string name="coord_format_dms">DMS</string>
+    <string name="coord_format_ddm">DDM</string>
+    <string name="coord_format_link">Map link</string>
 </resources>

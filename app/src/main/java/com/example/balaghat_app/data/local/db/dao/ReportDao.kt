@@ -125,6 +125,10 @@ interface ReportDao {
     @Query("SELECT filePath FROM attachments WHERE reportId IN (SELECT id FROM reports WHERE deletedAt IS NOT NULL)")
     suspend fun getTrashedAttachmentPaths(): List<String>
 
+    @Transaction
+    @Query("SELECT * FROM reports WHERE deletedAt IS NULL AND id IN (:reportIds) ORDER BY reportDate DESC, id DESC")
+    suspend fun getByIds(reportIds: List<Long>): List<ReportWithRelations>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(report: ReportEntity): Long
 
@@ -133,6 +137,15 @@ interface ReportDao {
 
     @Query("UPDATE reports SET deletedAt = :deletedAt WHERE id = :reportId")
     suspend fun softDeleteById(reportId: Long, deletedAt: Long)
+
+    @Query("UPDATE reports SET deletedAt = :deletedAt WHERE id IN (:reportIds)")
+    suspend fun softDeleteByIds(reportIds: List<Long>, deletedAt: Long)
+
+    @Query("UPDATE reports SET typeId = :targetTypeId WHERE id IN (:reportIds)")
+    suspend fun updateTypeForIds(reportIds: List<Long>, targetTypeId: Long)
+
+    @Query("UPDATE reports SET sourceId = :targetSourceId WHERE id IN (:reportIds)")
+    suspend fun updateSourceForIds(reportIds: List<Long>, targetSourceId: Long?)
 
     @Query("UPDATE reports SET deletedAt = NULL WHERE id = :reportId")
     suspend fun restoreById(reportId: Long)

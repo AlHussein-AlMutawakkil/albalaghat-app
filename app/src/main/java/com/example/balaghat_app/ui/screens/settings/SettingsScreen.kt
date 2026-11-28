@@ -102,7 +102,7 @@ fun SettingsScreen(
             contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Top group: Types, Sources & Start of week
+            // Top group: Types, Sources, Start of week & Display/Editor
             item {
                 OneUiCard(contentPaddingVertical = 2.dp) {
                     OneUiListRow(
@@ -125,6 +125,13 @@ fun SettingsScreen(
                         leadingIcon = Icons.Filled.DateRange,
                         showChevron = false,
                         onClick = onOpenWeekStart
+                    )
+                    OneUiDivider()
+                    OneUiListRow(
+                        title = stringResource(R.string.settings_display_editor),
+                        leadingIcon = Icons.Filled.Tune,
+                        showChevron = false,
+                        onClick = onOpenDisplayEditor
                     )
                 }
             }
@@ -166,13 +173,6 @@ fun SettingsScreen(
                         leadingIcon = Icons.Filled.Language,
                         showChevron = false,
                         onClick = onOpenLanguage
-                    )
-                    OneUiDivider()
-                    OneUiListRow(
-                        title = stringResource(R.string.settings_display_editor),
-                        leadingIcon = Icons.Filled.Tune,
-                        showChevron = false,
-                        onClick = onOpenDisplayEditor
                     )
                 }
             }

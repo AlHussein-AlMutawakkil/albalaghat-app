@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -83,9 +84,11 @@ fun TypePieChartCard(
                         val sweep = (item.count.toFloat() / total.toFloat()) * 360f
                         val start = currentAngle
                         currentAngle += sweep
+                        val sliceColor = item.type.color?.let { Color(it.toInt()) }
+                            ?: ChartSeriesPalette[index % ChartSeriesPalette.size]
                         Triple(
                             item,
-                            ChartSeriesPalette[index % ChartSeriesPalette.size],
+                            sliceColor,
                             start to sweep
                         )
                     }
@@ -227,7 +230,7 @@ fun TrendBarChartCard(
     val maxCount = remember(points) { (points.maxOfOrNull { it.count } ?: 0).coerceAtLeast(1) }
     val hasAny = remember(points) { points.any { it.count > 0 } }
     val trackColor = BalaghatTheme.colors.tabContainer
-    val barColor = BalaghatTheme.colors.accent
+    val barColor = ChartSeriesPalette.first()
 
     OneUiCard(modifier = modifier, contentPaddingVertical = 16.dp) {
         Column(
@@ -354,11 +357,8 @@ fun SourceBreakdownCard(
                         val ratio = item.count.toFloat() / total.toFloat()
                         val pct = (ratio * 100f).toInt()
                         val label = item.source?.name ?: noSourceLabel
-                        val barColor = if (BalaghatTheme.colors.isDark) {
-                            BalaghatTheme.colors.accent
-                        } else {
-                            ChartSeriesPalette[index % ChartSeriesPalette.size]
-                        }
+                        val barColor = item.source?.color?.let { Color(it.toInt()) }
+                            ?: ChartSeriesPalette[index % ChartSeriesPalette.size]
 
                         Column(
                             modifier = Modifier

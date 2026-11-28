@@ -919,7 +919,7 @@ private fun TypeEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ChartSeriesPalette.take(5).forEach { color ->
+                    ChartSeriesPalette.take(6).forEach { color ->
                         val colorLong = color.toArgb().toLong() and 0xFFFFFFFFL
                         val isSelected = selectedColor == colorLong
                         Box(

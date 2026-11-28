@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -67,6 +68,8 @@ import com.example.balaghat_app.domain.model.ReportLocation
 import com.example.balaghat_app.domain.model.ReportWithDetails
 import com.example.balaghat_app.domain.util.CoordinatesUtils
 import com.example.balaghat_app.domain.util.DateTimeUtils
+import com.example.balaghat_app.domain.util.ExtractedCoordinate
+import com.example.balaghat_app.ui.components.ExtractCoordinatesDialog
 import com.example.balaghat_app.ui.components.ImageGalleryViewerDialog
 import com.example.balaghat_app.ui.components.OneUiCard
 import com.example.balaghat_app.ui.components.OneUiDivider
@@ -92,10 +95,13 @@ fun ReportDetailScreen(
 
     var showDeleteDialog by remember { mutableStateOf(false) }
     var galleryStartIndex by remember { mutableStateOf<Int?>(null) }
+    var extractCandidatesToReview by remember { mutableStateOf<List<ExtractedCoordinate>?>(null) }
 
     val noFileAppMsg = stringResource(R.string.error_no_app_for_file)
     val noMapsAppMsg = stringResource(R.string.error_no_maps_app)
     val coordinatesCopiedMsg = stringResource(R.string.coordinates_copied)
+    val locationLimitMsg = stringResource(R.string.error_location_limit)
+    val extractAddedTemplate = stringResource(R.string.extract_coordinates_added)
     val shareTitle = stringResource(R.string.action_share)
     val untitledLabel = stringResource(R.string.untitled_report)
 
@@ -274,15 +280,69 @@ fun ReportDetailScreen(
                             }
                         }
 
+                        val extractedCandidates = remember(details.report.description, details.locations) {
+                            CoordinatesUtils.extractFromText(details.report.description)
+                                .filterNot { candidate ->
+                                    details.locations.any { existing ->
+                                        CoordinatesUtils.isNearEqual(
+                                            existing.latitude,
+                                            existing.longitude,
+                                            candidate.latitude,
+                                            candidate.longitude
+                                        )
+                                    }
+                                }
+                        }
+
                         // Locations card
-                        if (details.locations.isNotEmpty()) {
+                        if (details.locations.isNotEmpty() || extractedCandidates.isNotEmpty()) {
                             OneUiCard(contentPaddingVertical = 8.dp) {
-                                Text(
-                                    text = stringResource(R.string.label_locations),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = BalaghatTheme.colors.secondaryText,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.label_locations),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = BalaghatTheme.colors.secondaryText
+                                    )
+                                    if (extractedCandidates.isNotEmpty()) {
+                                        TextButton(
+                                            onClick = { extractCandidatesToReview = extractedCandidates }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Search,
+                                                contentDescription = null,
+                                                tint = BalaghatTheme.colors.accent,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = stringResource(R.string.extract_coordinates_action),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = BalaghatTheme.colors.accent
+                                            )
+                                        }
+                                    }
+                                }
+                                if (details.locations.isEmpty()) {
+                                    OneUiListRow(
+                                        title = stringResource(
+                                            R.string.extract_coordinates_found,
+                                            extractedCandidates.size
+                                        ),
+                                        subtitle = CoordinatesUtils.format(
+                                            extractedCandidates.first().latitude,
+                                            extractedCandidates.first().longitude
+                                        ),
+                                        leadingIcon = Icons.Outlined.Search,
+                                        showChevron = true,
+                                        onClick = { extractCandidatesToReview = extractedCandidates }
+                                    )
+                                }
                                 details.locations.forEachIndexed { index, location ->
                                     val title = location.name?.takeIf { it.isNotBlank() }
                                         ?: CoordinatesUtils.format(location.latitude, location.longitude)
@@ -399,12 +459,23 @@ fun ReportDetailScreen(
                                                             )
                                                             Spacer(modifier = Modifier.height(6.dp))
                                                             Text(
-                                                                text = File(attachment.filePath).name,
+                                                                text = attachment.resolvedDisplayName(),
                                                                 style = MaterialTheme.typography.labelSmall,
-                                                                color = BalaghatTheme.colors.secondaryText,
+                                                                color = BalaghatTheme.colors.primaryText,
                                                                 maxLines = 2,
                                                                 overflow = TextOverflow.Ellipsis
                                                             )
+                                                            val sizeLabel = viewModel.formatAttachmentSize(attachment.sizeBytes)
+                                                            if (sizeLabel != null) {
+                                                                Spacer(modifier = Modifier.height(2.dp))
+                                                                Text(
+                                                                    text = sizeLabel,
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = BalaghatTheme.colors.secondaryText,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -424,6 +495,29 @@ fun ReportDetailScreen(
                             imagePaths = imagePaths,
                             initialIndex = galleryStartIndex ?: 0,
                             onDismiss = { galleryStartIndex = null }
+                        )
+                    }
+
+                    val reviewCandidates = extractCandidatesToReview
+                    if (reviewCandidates != null) {
+                        ExtractCoordinatesDialog(
+                            candidates = reviewCandidates,
+                            onConfirm = { selectedLocations ->
+                                extractCandidatesToReview = null
+                                viewModel.addExtractedLocations(selectedLocations) { addedCount, limitReached ->
+                                    scope.launch {
+                                        val message = when {
+                                            addedCount > 0 -> String.format(extractAddedTemplate, addedCount)
+                                            limitReached -> locationLimitMsg
+                                            else -> null
+                                        }
+                                        if (message != null) {
+                                            snackbarHostState.showSnackbar(message)
+                                        }
+                                    }
+                                }
+                            },
+                            onDismiss = { extractCandidatesToReview = null }
                         )
                     }
                 }

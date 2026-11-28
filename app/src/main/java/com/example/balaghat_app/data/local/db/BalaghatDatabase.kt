@@ -24,7 +24,7 @@ import com.example.balaghat_app.data.local.db.entity.ReportTypeEntity
         LocationEntity::class,
         AttachmentEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -63,6 +63,13 @@ abstract class BalaghatDatabase : RoomDatabase() {
                     "ALTER TABLE `reports` ADD COLUMN `sourceId` INTEGER DEFAULT NULL REFERENCES `sources`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT"
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_reports_sourceId` ON `reports`(`sourceId`)")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `attachments` ADD COLUMN `displayName` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `attachments` ADD COLUMN `sizeBytes` INTEGER DEFAULT NULL")
             }
         }
 

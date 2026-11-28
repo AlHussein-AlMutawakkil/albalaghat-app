@@ -7,9 +7,18 @@ import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+
+data class StoredAttachmentInfo(
+    val filePath: String,
+    val displayName: String,
+    val sizeBytes: Long
+)
 
 /**
  * Manages app-private attachment storage under `filesDir/attachments` so report files
@@ -39,9 +48,12 @@ class AttachmentStorageManager @Inject constructor(
             file
         )
 
-    fun copyUriToInternalStorage(uri: Uri, fallbackExtension: String): String {
-        val displayName = resolveFileName(uri)
-        val sanitizedExt = extractExtension(displayName).ifBlank { fallbackExtension.trimStart('.') }
+    fun copyUriToInternalStorage(uri: Uri, fallbackExtension: String): String =
+        copyUriToInternalStorageDetailed(uri, fallbackExtension).filePath
+
+    fun copyUriToInternalStorageDetailed(uri: Uri, fallbackExtension: String): StoredAttachmentInfo {
+        val resolvedName = resolveFileName(uri).trim()
+        val sanitizedExt = extractExtension(resolvedName).ifBlank { fallbackExtension.trimStart('.') }
         val fileName = if (sanitizedExt.isNotBlank()) {
             "${UUID.randomUUID()}.$sanitizedExt"
         } else {
@@ -53,10 +65,23 @@ class AttachmentStorageManager @Inject constructor(
                 input.copyTo(output)
             }
         } ?: error("Unable to open input stream for attachment URI")
-        return targetFile.absolutePath
+        val finalDisplayName = resolvedName.ifBlank {
+            if (sanitizedExt.isNotBlank()) "file.$sanitizedExt" else fileName
+        }
+        return StoredAttachmentInfo(
+            filePath = targetFile.absolutePath,
+            displayName = finalDisplayName,
+            sizeBytes = targetFile.length()
+        )
     }
 
-    fun copyFileToInternalStorage(sourceFile: File): String {
+    fun copyFileToInternalStorage(sourceFile: File): String =
+        copyFileToInternalStorageDetailed(sourceFile).filePath
+
+    fun copyFileToInternalStorageDetailed(
+        sourceFile: File,
+        preferredDisplayName: String? = null
+    ): StoredAttachmentInfo {
         val ext = sourceFile.extension
         val fileName = if (ext.isNotBlank()) "${UUID.randomUUID()}.$ext" else UUID.randomUUID().toString()
         val targetFile = File(attachmentsDir, fileName)
@@ -65,7 +90,22 @@ class AttachmentStorageManager @Inject constructor(
                 input.copyTo(output)
             }
         }
-        return targetFile.absolutePath
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val fallbackName = if (ext.isNotBlank()) "IMG_$stamp.$ext" else "IMG_$stamp"
+        return StoredAttachmentInfo(
+            filePath = targetFile.absolutePath,
+            displayName = preferredDisplayName?.takeIf { it.isNotBlank() } ?: fallbackName,
+            sizeBytes = targetFile.length()
+        )
+    }
+
+    fun formatFileSize(sizeBytes: Long?): String? {
+        if (sizeBytes == null || sizeBytes < 0L) return null
+        return when {
+            sizeBytes < 1024L -> "$sizeBytes B"
+            sizeBytes < 1024L * 1024L -> "${(sizeBytes / 1024L).coerceAtLeast(1L)} KB"
+            else -> String.format(Locale.US, "%.1f MB", sizeBytes / (1024.0 * 1024.0))
+        }
     }
 
     fun deleteFiles(filePaths: Collection<String>) {

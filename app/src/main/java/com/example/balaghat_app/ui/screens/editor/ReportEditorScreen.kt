@@ -1,6 +1,7 @@
 package com.example.balaghat_app.ui.screens.editor
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -54,6 +56,7 @@ import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -115,6 +118,9 @@ import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.util.CoordinatesUtils
 import com.example.balaghat_app.domain.util.DateTimeUtils
+import com.example.balaghat_app.domain.util.ExtractedCoordinate
+import com.example.balaghat_app.ui.components.ExtractCoordinatesDialog
+import com.example.balaghat_app.ui.components.ImageGalleryViewerDialog
 import com.example.balaghat_app.ui.components.OneUiDatePickerSheet
 import com.example.balaghat_app.ui.components.OneUiDivider
 import com.example.balaghat_app.ui.components.OneUiListRow
@@ -189,6 +195,9 @@ fun ReportEditorScreen(
     var showAttachmentSheet by remember { mutableStateOf(false) }
     var showLocationSheet by remember { mutableStateOf(false) }
     var showManualCoordinatesDialog by remember { mutableStateOf(false) }
+    var editingLocationIndex by remember { mutableStateOf<Int?>(null) }
+    var extractCandidatesToReview by remember { mutableStateOf<List<ExtractedCoordinate>?>(null) }
+    var galleryStartIndex by remember { mutableStateOf<Int?>(null) }
     var showCameraRationale by remember { mutableStateOf(false) }
     var showLocationRationale by remember { mutableStateOf(false) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
@@ -201,6 +210,9 @@ fun ReportEditorScreen(
     val attachmentLimitMsg = stringResource(R.string.error_attachment_limit)
     val locationLimitMsg = stringResource(R.string.error_location_limit)
     val copyAttachmentErrorMsg = stringResource(R.string.error_copy_attachment)
+    val noFileAppMsg = stringResource(R.string.error_no_app_for_file)
+    val extractAddedTemplate = stringResource(R.string.extract_coordinates_added)
+    val extractNoNewMsg = stringResource(R.string.extract_coordinates_none)
     val locale = remember(preferences.language) {
         Locale.forLanguageTag(preferences.language.tag)
     }
@@ -817,6 +829,11 @@ fun ReportEditorScreen(
                 )
 
                 if (uiState.attachments.isNotEmpty()) {
+                    val editorImagePaths = remember(uiState.attachments) {
+                        uiState.attachments
+                            .filter { it.kind == AttachmentKind.IMAGE }
+                            .map { it.filePath }
+                    }
                     Spacer(modifier = Modifier.height(16.dp))
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -825,6 +842,31 @@ fun ReportEditorScreen(
                         itemsIndexed(uiState.attachments) { index, attachment ->
                             EditorAttachmentChip(
                                 attachment = attachment,
+                                formattedSize = viewModel.formatAttachmentSize(attachment.sizeBytes),
+                                onClick = {
+                                    if (attachment.kind == AttachmentKind.IMAGE) {
+                                        val imgIndex = editorImagePaths.indexOf(attachment.filePath)
+                                        galleryStartIndex = imgIndex.coerceAtLeast(0)
+                                    } else {
+                                        val uri = viewModel.createAttachmentContentUri(attachment.filePath)
+                                        if (uri == null) {
+                                            scope.launch { snackbarHostState.showSnackbar(noFileAppMsg) }
+                                        } else {
+                                            val mime = viewModel.resolveAttachmentMimeType(attachment.filePath)
+                                            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                                setDataAndType(uri, mime)
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            val opened = runCatching {
+                                                context.startActivity(viewIntent)
+                                                true
+                                            }.getOrDefault(false)
+                                            if (!opened) {
+                                                scope.launch { snackbarHostState.showSnackbar(noFileAppMsg) }
+                                            }
+                                        }
+                                    }
+                                },
                                 onRemove = { viewModel.removeAttachment(index) }
                             )
                         }
@@ -841,6 +883,7 @@ fun ReportEditorScreen(
                         uiState.locations.forEachIndexed { index, location ->
                             EditorLocationChip(
                                 location = location,
+                                onClick = { editingLocationIndex = index },
                                 onRemove = { viewModel.removeLocation(index) }
                             )
                         }
@@ -1080,25 +1123,98 @@ fun ReportEditorScreen(
                     showChevron = false,
                     onClick = {
                         showLocationSheet = false
+                        editingLocationIndex = null
                         showManualCoordinatesDialog = true
+                    }
+                )
+                OneUiDivider()
+                OneUiListRow(
+                    title = stringResource(R.string.extract_coordinates_action),
+                    leadingIcon = Icons.Outlined.Search,
+                    showChevron = false,
+                    onClick = {
+                        showLocationSheet = false
+                        val found = CoordinatesUtils.extractFromText(descriptionField.text)
+                            .filterNot { candidate ->
+                                uiState.locations.any { existing ->
+                                    CoordinatesUtils.isNearEqual(
+                                        existing.latitude,
+                                        existing.longitude,
+                                        candidate.latitude,
+                                        candidate.longitude
+                                    )
+                                }
+                            }
+                        if (found.isEmpty()) {
+                            scope.launch { snackbarHostState.showSnackbar(extractNoNewMsg) }
+                        } else {
+                            extractCandidatesToReview = found
+                        }
                     }
                 )
             }
         }
     }
 
-    if (showManualCoordinatesDialog) {
+    val editIndex = editingLocationIndex
+    val editingLocation = editIndex?.let { uiState.locations.getOrNull(it) }
+    if (showManualCoordinatesDialog || editingLocation != null) {
         ManualCoordinatesDialog(
+            initialLocation = editingLocation,
             onConfirm = { lat, lon, name ->
                 showManualCoordinatesDialog = false
-                viewModel.addLocation(
-                    latitude = lat,
-                    longitude = lon,
-                    name = name,
+                if (editIndex != null && editingLocation != null) {
+                    editingLocationIndex = null
+                    viewModel.updateLocation(
+                        index = editIndex,
+                        latitude = lat,
+                        longitude = lon,
+                        name = name
+                    )
+                } else {
+                    viewModel.addLocation(
+                        latitude = lat,
+                        longitude = lon,
+                        name = name,
+                        onLimitReached = { scope.launch { snackbarHostState.showSnackbar(locationLimitMsg) } }
+                    )
+                }
+            },
+            onDismiss = {
+                showManualCoordinatesDialog = false
+                editingLocationIndex = null
+            }
+        )
+    }
+
+    if (galleryStartIndex != null) {
+        val editorImagePaths = uiState.attachments
+            .filter { it.kind == AttachmentKind.IMAGE }
+            .map { it.filePath }
+        ImageGalleryViewerDialog(
+            imagePaths = editorImagePaths,
+            initialIndex = galleryStartIndex ?: 0,
+            onDismiss = { galleryStartIndex = null }
+        )
+    }
+
+    val reviewCandidates = extractCandidatesToReview
+    if (reviewCandidates != null) {
+        ExtractCoordinatesDialog(
+            candidates = reviewCandidates,
+            onConfirm = { selectedLocations ->
+                extractCandidatesToReview = null
+                val added = viewModel.addExtractedLocations(
+                    items = selectedLocations,
                     onLimitReached = { scope.launch { snackbarHostState.showSnackbar(locationLimitMsg) } }
                 )
+                if (added > 0) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(String.format(extractAddedTemplate, added))
+                    }
+                }
             },
-            onDismiss = { showManualCoordinatesDialog = false }
+            onDismiss = { extractCandidatesToReview = null }
         )
     }
 
@@ -1259,13 +1375,25 @@ fun ReportEditorScreen(
 @Composable
 private fun EditorAttachmentChip(
     attachment: ReportAttachment,
+    formattedSize: String?,
+    onClick: () -> Unit,
     onRemove: () -> Unit
 ) {
-    Box(modifier = Modifier.size(78.dp)) {
+    val boxModifier = if (attachment.kind == AttachmentKind.IMAGE) {
+        Modifier.size(82.dp)
+    } else {
+        Modifier
+            .height(82.dp)
+            .widthIn(min = 104.dp, max = 148.dp)
+    }
+    Box(modifier = boxModifier) {
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = BalaghatTheme.colors.tabContainer,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(onClick = onClick)
         ) {
             if (attachment.kind == AttachmentKind.IMAGE) {
                 AsyncImage(
@@ -1278,7 +1406,7 @@ private fun EditorAttachmentChip(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(8.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -1286,16 +1414,25 @@ private fun EditorAttachmentChip(
                         imageVector = Icons.Outlined.Description,
                         contentDescription = null,
                         tint = BalaghatTheme.colors.primaryText,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = File(attachment.filePath).extension.uppercase().ifBlank { "FILE" },
+                        text = attachment.resolvedDisplayName(),
                         style = MaterialTheme.typography.labelSmall,
-                        color = BalaghatTheme.colors.secondaryText,
+                        color = BalaghatTheme.colors.primaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (formattedSize != null) {
+                        Text(
+                            text = formattedSize,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BalaghatTheme.colors.secondaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -1325,6 +1462,7 @@ private fun EditorAttachmentChip(
 @Composable
 private fun EditorLocationChip(
     location: ReportLocation,
+    onClick: () -> Unit,
     onRemove: () -> Unit
 ) {
     val label = location.name?.takeIf { it.isNotBlank() }
@@ -1332,7 +1470,10 @@ private fun EditorLocationChip(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = BalaghatTheme.colors.tabContainer
+        color = BalaghatTheme.colors.tabContainer,
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
@@ -1350,7 +1491,15 @@ private fun EditorLocationChip(
                 style = MaterialTheme.typography.labelLarge,
                 color = BalaghatTheme.colors.primaryText,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Outlined.Edit,
+                contentDescription = null,
+                tint = BalaghatTheme.colors.secondaryText,
+                modifier = Modifier.size(13.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Icon(
@@ -1530,12 +1679,19 @@ private fun NewCategoryDialog(
 
 @Composable
 private fun ManualCoordinatesDialog(
+    initialLocation: ReportLocation? = null,
     onConfirm: (latitude: Double, longitude: Double, name: String?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var latitudeText by remember { mutableStateOf("") }
-    var longitudeText by remember { mutableStateOf("") }
-    var locationName by remember { mutableStateOf("") }
+    var latitudeText by remember(initialLocation) {
+        mutableStateOf(initialLocation?.latitude?.toString().orEmpty())
+    }
+    var longitudeText by remember(initialLocation) {
+        mutableStateOf(initialLocation?.longitude?.toString().orEmpty())
+    }
+    var locationName by remember(initialLocation) {
+        mutableStateOf(initialLocation?.name.orEmpty())
+    }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val invalidCoordinatesMsg = stringResource(R.string.error_invalid_coordinates)
 
@@ -1544,7 +1700,11 @@ private fun ManualCoordinatesDialog(
         containerColor = BalaghatTheme.colors.card,
         title = {
             Text(
-                text = stringResource(R.string.label_manual_coordinates),
+                text = if (initialLocation != null) {
+                    stringResource(R.string.edit_coordinates_title)
+                } else {
+                    stringResource(R.string.label_manual_coordinates)
+                },
                 color = BalaghatTheme.colors.primaryText
             )
         },
@@ -1564,7 +1724,7 @@ private fun ManualCoordinatesDialog(
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
+                        keyboardType = KeyboardType.Text,
                         imeAction = ImeAction.Next
                     ),
                     label = {
@@ -1583,7 +1743,7 @@ private fun ManualCoordinatesDialog(
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
+                        keyboardType = KeyboardType.Text,
                         imeAction = ImeAction.Next
                     ),
                     label = {
@@ -1618,8 +1778,13 @@ private fun ManualCoordinatesDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val lat = CoordinatesUtils.parseNumber(latitudeText)
-                    val lon = CoordinatesUtils.parseNumber(longitudeText)
+                    val singlePair = if (longitudeText.isBlank()) {
+                        CoordinatesUtils.parsePair(latitudeText)
+                    } else {
+                        null
+                    }
+                    val lat = singlePair?.first ?: CoordinatesUtils.parseNumber(latitudeText)
+                    val lon = singlePair?.second ?: CoordinatesUtils.parseNumber(longitudeText)
                     if (lat != null && lon != null &&
                         CoordinatesUtils.isValidLatitude(lat) &&
                         CoordinatesUtils.isValidLongitude(lon)

@@ -77,14 +77,18 @@ fun AttachmentEntity.toDomain(): ReportAttachment = ReportAttachment(
     id = id,
     reportId = reportId,
     filePath = filePath,
-    kind = kind
+    kind = kind,
+    displayName = displayName,
+    sizeBytes = sizeBytes
 )
 
 fun ReportAttachment.toEntity(reportId: Long): AttachmentEntity = AttachmentEntity(
     id = id,
     reportId = reportId,
     filePath = filePath,
-    kind = kind
+    kind = kind,
+    displayName = displayName,
+    sizeBytes = sizeBytes
 )
 
 fun ReportWithRelations.toDomain(): ReportWithDetails = ReportWithDetails(

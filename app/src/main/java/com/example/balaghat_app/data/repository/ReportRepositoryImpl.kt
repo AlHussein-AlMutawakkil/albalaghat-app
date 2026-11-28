@@ -152,6 +152,41 @@ class ReportRepositoryImpl @Inject constructor(
         reportDao.softDeleteById(reportId = reportId, deletedAt = System.currentTimeMillis())
     }
 
+    override suspend fun deleteReports(reportIds: List<Long>) {
+        if (reportIds.isEmpty()) return
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            reportIds.distinct().chunked(500).forEach { batch ->
+                reportDao.softDeleteByIds(reportIds = batch, deletedAt = now)
+            }
+        }
+    }
+
+    override suspend fun updateReportsType(reportIds: List<Long>, targetTypeId: Long) {
+        if (reportIds.isEmpty()) return
+        database.withTransaction {
+            reportIds.distinct().chunked(500).forEach { batch ->
+                reportDao.updateTypeForIds(reportIds = batch, targetTypeId = targetTypeId)
+            }
+        }
+    }
+
+    override suspend fun updateReportsSource(reportIds: List<Long>, targetSourceId: Long?) {
+        if (reportIds.isEmpty()) return
+        database.withTransaction {
+            reportIds.distinct().chunked(500).forEach { batch ->
+                reportDao.updateSourceForIds(reportIds = batch, targetSourceId = targetSourceId)
+            }
+        }
+    }
+
+    override suspend fun getReportsByIds(reportIds: List<Long>): List<ReportWithDetails> {
+        if (reportIds.isEmpty()) return emptyList()
+        return reportIds.distinct().chunked(500).flatMap { batch ->
+            reportDao.getByIds(batch).map { it.toDomain() }
+        }.sortedWith(compareByDescending<ReportWithDetails> { it.report.reportDate }.thenByDescending { it.report.id })
+    }
+
     override suspend fun restoreReport(reportId: Long) {
         reportDao.restoreById(reportId)
     }

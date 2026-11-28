@@ -234,4 +234,22 @@
     <string name="format_short_numeric_12">رقمي 12</string>
     <string name="format_short_textual">نصي</string>
     <string name="format_short_textual_full">بالحروف</string>
+    <string name="action_select_all">تحديد الكل</string>
+    <string name="bulk_selected_count">تم تحديد %1$d</string>
+    <string name="bulk_change_type">تغيير النوع</string>
+    <string name="bulk_change_source">تغيير المصدر</string>
+    <string name="bulk_delete_title">نقل البلاغات المحددة للسلة؟</string>
+    <string name="bulk_delete_message">سيتم نقل %1$d بلاغ إلى سلة المحذوفات.</string>
+    <string name="bulk_deleted_success">تم نقل %1$d بلاغ إلى السلة</string>
+    <string name="bulk_updated_success">تم تحديث %1$d بلاغ</string>
+    <string name="edit_coordinates_title">تعديل الإحداثيات</string>
+    <string name="extract_coordinates_action">استخراج من النص</string>
+    <string name="extract_coordinates_title">الإحداثيات المستخرجة</string>
+    <string name="extract_coordinates_found">تم العثور على %1$d إحداثية جديدة في وصف البلاغ</string>
+    <string name="extract_coordinates_added">تمت إضافة %1$d إحداثية للبلاغ</string>
+    <string name="extract_coordinates_none">لم يتم العثور على إحداثيات جديدة في النص</string>
+    <string name="coord_format_dd">عشري (DD)</string>
+    <string name="coord_format_dms">درجات/دقائق/ثوانٍ (DMS)</string>
+    <string name="coord_format_ddm">درجات/دقائق عشرية (DDM)</string>
+    <string name="coord_format_link">رابط خريطة</string>
 </resources>

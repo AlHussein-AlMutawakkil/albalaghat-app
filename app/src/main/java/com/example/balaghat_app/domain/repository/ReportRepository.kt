@@ -23,6 +23,10 @@ interface ReportRepository {
         attachments: List<ReportAttachment>
     ): Long
     suspend fun deleteReport(reportId: Long)
+    suspend fun deleteReports(reportIds: List<Long>)
+    suspend fun updateReportsType(reportIds: List<Long>, targetTypeId: Long)
+    suspend fun updateReportsSource(reportIds: List<Long>, targetSourceId: Long?)
+    suspend fun getReportsByIds(reportIds: List<Long>): List<ReportWithDetails>
     suspend fun restoreReport(reportId: Long)
     suspend fun permanentlyDeleteReport(reportId: Long)
     suspend fun emptyTrash()

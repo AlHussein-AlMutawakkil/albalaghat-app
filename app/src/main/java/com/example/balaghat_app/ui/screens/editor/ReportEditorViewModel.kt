@@ -21,6 +21,7 @@ import com.example.balaghat_app.domain.repository.PreferencesRepository
 import com.example.balaghat_app.domain.repository.ReportRepository
 import com.example.balaghat_app.domain.repository.SourceRepository
 import com.example.balaghat_app.domain.repository.TypeRepository
+import com.example.balaghat_app.domain.util.CoordinatesUtils
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.navigation.BalaghatRoutes
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -254,29 +255,31 @@ class ReportEditorViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            val savedPath = withContext(Dispatchers.IO) {
+            val savedInfo = withContext(Dispatchers.IO) {
                 runCatching {
-                    val path = attachmentStorage.copyFileToInternalStorage(tempFile)
+                    val info = attachmentStorage.copyFileToInternalStorageDetailed(tempFile)
                     tempFile.delete()
-                    path
+                    info
                 }.getOrNull()
             }
-            if (savedPath == null) {
+            if (savedInfo == null) {
                 onError()
                 return@launch
             }
-            newlyAddedPaths.add(savedPath)
+            newlyAddedPaths.add(savedInfo.filePath)
             updateStateAndDirty { state ->
                 if (state.attachments.size >= ReportLimits.MAX_ATTACHMENTS_PER_REPORT) {
-                    attachmentStorage.deleteFiles(listOf(savedPath))
-                    newlyAddedPaths.remove(savedPath)
+                    attachmentStorage.deleteFiles(listOf(savedInfo.filePath))
+                    newlyAddedPaths.remove(savedInfo.filePath)
                     onLimitReached()
                     state
                 } else {
                     state.copy(
                         attachments = state.attachments + ReportAttachment(
-                            filePath = savedPath,
-                            kind = AttachmentKind.IMAGE
+                            filePath = savedInfo.filePath,
+                            kind = AttachmentKind.IMAGE,
+                            displayName = savedInfo.displayName,
+                            sizeBytes = savedInfo.sizeBytes
                         )
                     )
                 }
@@ -304,7 +307,7 @@ class ReportEditorViewModel @Inject constructor(
             val copied = withContext(Dispatchers.IO) {
                 toProcess.mapNotNull { uri ->
                     runCatching {
-                        attachmentStorage.copyUriToInternalStorage(uri, fallbackExt)
+                        attachmentStorage.copyUriToInternalStorageDetailed(uri, fallbackExt)
                     }.getOrNull()
                 }
             }
@@ -312,11 +315,16 @@ class ReportEditorViewModel @Inject constructor(
                 onError()
                 return@launch
             }
-            newlyAddedPaths.addAll(copied)
+            newlyAddedPaths.addAll(copied.map { it.filePath })
             updateStateAndDirty { state ->
                 val allowed = ReportLimits.MAX_ATTACHMENTS_PER_REPORT - state.attachments.size
-                val added = copied.take(allowed).map { path ->
-                    ReportAttachment(filePath = path, kind = kind)
+                val added = copied.take(allowed).map { info ->
+                    ReportAttachment(
+                        filePath = info.filePath,
+                        kind = kind,
+                        displayName = info.displayName,
+                        sizeBytes = info.sizeBytes
+                    )
                 }
                 state.copy(attachments = state.attachments + added)
             }
@@ -325,6 +333,18 @@ class ReportEditorViewModel @Inject constructor(
             }
         }
     }
+
+    fun createAttachmentContentUri(filePath: String): Uri? {
+        val file = File(filePath)
+        if (!file.exists()) return null
+        return runCatching { attachmentStorage.createFileProviderUri(file) }.getOrNull()
+    }
+
+    fun resolveAttachmentMimeType(filePath: String): String =
+        attachmentStorage.resolveMimeType(filePath)
+
+    fun formatAttachmentSize(sizeBytes: Long?): String? =
+        attachmentStorage.formatFileSize(sizeBytes)
 
     fun removeAttachment(index: Int) {
         val current = _uiState.value.attachments.getOrNull(index) ?: return
@@ -395,6 +415,68 @@ class ReportEditorViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    fun updateLocation(
+        index: Int,
+        latitude: Double,
+        longitude: Double,
+        name: String?
+    ) {
+        if (index !in _uiState.value.locations.indices) return
+        updateStateAndDirty { state ->
+            val updated = state.locations.mapIndexed { i, existing ->
+                if (i == index) {
+                    existing.copy(
+                        latitude = latitude,
+                        longitude = longitude,
+                        name = name
+                    )
+                } else {
+                    existing
+                }
+            }
+            state.copy(locations = updated)
+        }
+    }
+
+    fun addExtractedLocations(
+        items: List<ReportLocation>,
+        onLimitReached: () -> Unit
+    ): Int {
+        if (items.isEmpty()) return 0
+        val currentLocations = _uiState.value.locations.toMutableList()
+        var addedCount = 0
+        var hitLimit = false
+        for (candidate in items) {
+            val duplicate = currentLocations.any {
+                CoordinatesUtils.isNearEqual(it.latitude, it.longitude, candidate.latitude, candidate.longitude)
+            }
+            if (duplicate) continue
+            if (currentLocations.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) {
+                hitLimit = true
+                break
+            }
+            currentLocations.add(candidate)
+            addedCount++
+        }
+        if (addedCount > 0) {
+            updateStateAndDirty { state ->
+                val merged = state.locations.toMutableList()
+                for (candidate in items) {
+                    if (merged.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) break
+                    val duplicate = merged.any {
+                        CoordinatesUtils.isNearEqual(it.latitude, it.longitude, candidate.latitude, candidate.longitude)
+                    }
+                    if (!duplicate) merged.add(candidate)
+                }
+                state.copy(locations = merged)
+            }
+        }
+        if (hitLimit) {
+            onLimitReached()
+        }
+        return addedCount
     }
 
     fun removeLocation(index: Int) {

@@ -63,16 +63,16 @@ val DarkBalaghatColors = BalaghatColors(
 )
 
 /**
- * Pure monochromatic gray-and-black scale used for charts and statistical categories.
+ * Calm, distinct multi-color palette designed for clear contrast in both light and dark modes.
  */
 val ChartSeriesPalette = listOf(
-    Color(0xFF1A1A1A),
-    Color(0xFF3E3E3E),
-    Color(0xFF626262),
-    Color(0xFF868686),
-    Color(0xFFAAAAAA),
-    Color(0xFFCCCCCC),
-    Color(0xFFE5E5E5)
+    Color(0xFF3B82F6), // Calm Blue
+    Color(0xFF10B981), // Emerald
+    Color(0xFFF59E0B), // Warm Amber
+    Color(0xFF8B5CF6), // Soft Violet
+    Color(0xFFEC4899), // Muted Rose
+    Color(0xFF06B6D4), // Cyan
+    Color(0xFF64748B)  // Cool Slate
 )
 
 val LocalBalaghatColors = staticCompositionLocalOf { LightBalaghatColors }

@@ -79,7 +79,9 @@ class BackupManager @Inject constructor(
                         id = a.id,
                         reportId = a.reportId,
                         fileName = File(a.filePath).name,
-                        kind = a.kind
+                        kind = a.kind,
+                        displayName = a.displayName,
+                        sizeBytes = a.sizeBytes
                     )
                 }
             }
@@ -139,7 +141,9 @@ class BackupManager @Inject constructor(
                         id = a.id,
                         reportId = item.report.id,
                         fileName = File(a.filePath).name,
-                        kind = a.kind
+                        kind = a.kind,
+                        displayName = a.displayName,
+                        sizeBytes = a.sizeBytes
                     )
                 }
             }
@@ -238,7 +242,9 @@ class BackupManager @Inject constructor(
                     id = rec.id,
                     reportId = rec.reportId,
                     filePath = targetFile.absolutePath,
-                    kind = rec.kind
+                    kind = rec.kind,
+                    displayName = rec.displayName,
+                    sizeBytes = rec.sizeBytes
                 )
             }
 

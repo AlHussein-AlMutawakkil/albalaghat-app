@@ -42,8 +42,8 @@ class BackupJsonCodecTest {
                 BackupLocationRecord(101L, 10L, 24.7200, 46.6800, null)
             ),
             attachments = listOf(
-                BackupAttachmentRecord(200L, 10L, "photo_1.jpg", AttachmentKind.IMAGE),
-                BackupAttachmentRecord(201L, 10L, "doc.pdf", AttachmentKind.FILE)
+                BackupAttachmentRecord(200L, 10L, "photo_1.jpg", AttachmentKind.IMAGE, "صورة الموقع.jpg", 124500L),
+                BackupAttachmentRecord(201L, 10L, "doc.pdf", AttachmentKind.FILE, "تقرير الحادث.pdf", 48200L)
             )
         )
 
@@ -63,6 +63,10 @@ class BackupJsonCodecTest {
         assertEquals("حي العليا", decoded.locations[0].name)
         assertNull(decoded.locations[1].name)
         assertEquals(AttachmentKind.IMAGE, decoded.attachments[0].kind)
+        assertEquals("صورة الموقع.jpg", decoded.attachments[0].displayName)
+        assertEquals(124500L, decoded.attachments[0].sizeBytes)
         assertEquals(AttachmentKind.FILE, decoded.attachments[1].kind)
+        assertEquals("تقرير الحادث.pdf", decoded.attachments[1].displayName)
+        assertEquals(48200L, decoded.attachments[1].sizeBytes)
     }
 }

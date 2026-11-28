@@ -36,7 +36,9 @@ data class BackupAttachmentRecord(
     val id: Long,
     val reportId: Long,
     val fileName: String,
-    val kind: AttachmentKind
+    val kind: AttachmentKind,
+    val displayName: String? = null,
+    val sizeBytes: Long? = null
 )
 
 data class BackupPayload(
@@ -101,6 +103,8 @@ object BackupJsonCodec {
                 .append(",\"reportId\":").append(a.reportId)
                 .append(",\"fileName\":").append(quote(a.fileName))
                 .append(",\"kind\":").append(quote(a.kind.name))
+                .append(",\"displayName\":").append(a.displayName?.let(::quote) ?: "null")
+                .append(",\"sizeBytes\":").append(a.sizeBytes?.toString() ?: "null")
                 .append('}')
         }
         append("]}")
@@ -150,7 +154,9 @@ object BackupJsonCodec {
                 id = (obj["id"] as Number).toLong(),
                 reportId = (obj["reportId"] as Number).toLong(),
                 fileName = obj["fileName"] as String,
-                kind = AttachmentKind.entries.firstOrNull { it.name == kindRaw } ?: AttachmentKind.FILE
+                kind = AttachmentKind.entries.firstOrNull { it.name == kindRaw } ?: AttachmentKind.FILE,
+                displayName = obj["displayName"] as? String,
+                sizeBytes = (obj["sizeBytes"] as? Number)?.toLong()
             )
         }
 

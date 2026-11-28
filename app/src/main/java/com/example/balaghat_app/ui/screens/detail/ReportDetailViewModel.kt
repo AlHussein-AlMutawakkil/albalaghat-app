@@ -5,8 +5,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.balaghat_app.data.storage.AttachmentStorageManager
+import com.example.balaghat_app.domain.model.ReportLimits
+import com.example.balaghat_app.domain.model.ReportLocation
 import com.example.balaghat_app.domain.model.ReportWithDetails
 import com.example.balaghat_app.domain.repository.ReportRepository
+import com.example.balaghat_app.domain.util.CoordinatesUtils
 import com.example.balaghat_app.ui.navigation.BalaghatRoutes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -54,6 +57,49 @@ class ReportDetailViewModel @Inject constructor(
 
     fun resolveMimeType(filePath: String): String =
         attachmentStorage.resolveMimeType(filePath)
+
+    fun formatAttachmentSize(sizeBytes: Long?): String? =
+        attachmentStorage.formatFileSize(sizeBytes)
+
+    fun addExtractedLocations(
+        newLocations: List<ReportLocation>,
+        onResult: (addedCount: Int, limitReached: Boolean) -> Unit
+    ) {
+        if (reportId <= 0L || newLocations.isEmpty()) {
+            onResult(0, false)
+            return
+        }
+        viewModelScope.launch {
+            val existing = reportRepository.getReportById(reportId)
+            if (existing == null) {
+                onResult(0, false)
+                return@launch
+            }
+            val merged = existing.locations.toMutableList()
+            var addedCount = 0
+            var limitReached = false
+            for (candidate in newLocations) {
+                val duplicate = merged.any {
+                    CoordinatesUtils.isNearEqual(it.latitude, it.longitude, candidate.latitude, candidate.longitude)
+                }
+                if (duplicate) continue
+                if (merged.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) {
+                    limitReached = true
+                    break
+                }
+                merged.add(candidate)
+                addedCount++
+            }
+            if (addedCount > 0) {
+                reportRepository.saveReport(
+                    report = existing.report,
+                    locations = merged,
+                    attachments = existing.attachments
+                )
+            }
+            onResult(addedCount, limitReached)
+        }
+    }
 
     fun deleteReport(onDeleted: () -> Unit) {
         if (reportId <= 0L) return

@@ -1,6 +1,7 @@
 package com.example.balaghat_app.ui.screens.reports
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -14,20 +15,28 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Source
 import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -37,6 +46,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,6 +59,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -62,6 +74,7 @@ import com.example.balaghat_app.ui.components.OneUiCapsuleTabs
 import com.example.balaghat_app.ui.components.OneUiDivider
 import com.example.balaghat_app.ui.components.OneUiListRow
 import com.example.balaghat_app.ui.components.OneUiTopBar
+import com.example.balaghat_app.ui.components.performDeleteHaptic
 import com.example.balaghat_app.ui.components.performLightConfirmHaptic
 import com.example.balaghat_app.ui.theme.BalaghatDimens
 import com.example.balaghat_app.ui.theme.BalaghatTheme
@@ -71,6 +84,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportsScreen(
     viewModel: ReportsViewModel,
@@ -89,9 +103,18 @@ fun ReportsScreen(
     val sources by viewModel.sources.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
+    val selectedReportIds by viewModel.selectedReportIds.collectAsStateWithLifecycle()
+    val isSelectionMode by viewModel.isSelectionMode.collectAsStateWithLifecycle()
 
     var showSearchFilterSheet by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
+    var showBulkDeleteDialog by remember { mutableStateOf(false) }
+    var showBulkTypeSheet by remember { mutableStateOf(false) }
+    var showBulkSourceSheet by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = isSelectionMode) {
+        viewModel.clearSelection()
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -106,6 +129,8 @@ fun ReportsScreen(
     val exportErrorMsg = stringResource(R.string.export_error)
     val exportEmptyMsg = stringResource(R.string.export_empty)
     val withoutLocationLabel = stringResource(R.string.label_without_location_only)
+    val bulkDeletedTemplate = stringResource(R.string.bulk_deleted_success)
+    val bulkUpdatedTemplate = stringResource(R.string.bulk_updated_success)
 
     val filterSummary = remember(filter, types, sources, withoutLocationLabel) {
         buildFilterSummary(
@@ -158,51 +183,102 @@ fun ReportsScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            OneUiTopBar(
-                title = stringResource(R.string.title_reports),
-                showMenu = true,
-                onMenuClick = onOpenSettings,
-                centerTitle = true,
-                actions = {
+            if (isSelectionMode) {
+                val visibleReportIds = remember(filter.isActive, dayReports, pagedGroupedReports.itemSnapshotList) {
+                    if (filter.isActive) {
+                        pagedGroupedReports.itemSnapshotList.items
+                            .filterIsInstance<ReportListEntry.ReportItem>()
+                            .map { it.details.report.id }
+                    } else {
+                        dayReports.map { it.report.id }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .height(56.dp)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = viewModel::clearSelection) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.action_close),
+                            tint = BalaghatTheme.colors.primaryText
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.bulk_selected_count, selectedReportIds.size),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = BalaghatTheme.colors.primaryText,
+                        modifier = Modifier.weight(1f)
+                    )
                     IconButton(
-                        enabled = !isExporting,
                         onClick = {
-                            viewModel.checkCanExport(
-                                onReady = { showExportSheet = true },
-                                onEmpty = {
-                                    scope.launch { snackbarHostState.showSnackbar(exportEmptyMsg) }
-                                }
-                            )
+                            if (visibleReportIds.isNotEmpty() &&
+                                visibleReportIds.all { it in selectedReportIds }
+                            ) {
+                                viewModel.clearSelection()
+                            } else {
+                                viewModel.selectAll(visibleReportIds)
+                            }
                         }
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.FileDownload,
-                            contentDescription = stringResource(R.string.action_export),
-                            tint = BalaghatTheme.colors.primaryText,
-                            modifier = Modifier.size(22.dp)
+                            imageVector = Icons.Outlined.SelectAll,
+                            contentDescription = stringResource(R.string.action_select_all),
+                            tint = BalaghatTheme.colors.primaryText
                         )
                     }
-                    IconButton(onClick = { showSearchFilterSheet = true }) {
-                        Box {
+                }
+            } else {
+                OneUiTopBar(
+                    title = stringResource(R.string.title_reports),
+                    showMenu = true,
+                    onMenuClick = onOpenSettings,
+                    centerTitle = true,
+                    actions = {
+                        IconButton(
+                            enabled = !isExporting,
+                            onClick = {
+                                viewModel.checkCanExport(
+                                    onReady = { showExportSheet = true },
+                                    onEmpty = {
+                                        scope.launch { snackbarHostState.showSnackbar(exportEmptyMsg) }
+                                    }
+                                )
+                            }
+                        ) {
                             Icon(
-                                imageVector = Icons.Outlined.FilterAlt,
-                                contentDescription = stringResource(R.string.action_filter),
+                                imageVector = Icons.Outlined.FileDownload,
+                                contentDescription = stringResource(R.string.action_export),
                                 tint = BalaghatTheme.colors.primaryText,
                                 modifier = Modifier.size(22.dp)
                             )
-                            if (filter.isActive) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(BalaghatTheme.colors.accent)
+                        }
+                        IconButton(onClick = { showSearchFilterSheet = true }) {
+                            Box {
+                                Icon(
+                                    imageVector = Icons.Outlined.FilterAlt,
+                                    contentDescription = stringResource(R.string.action_filter),
+                                    tint = BalaghatTheme.colors.primaryText,
+                                    modifier = Modifier.size(22.dp)
                                 )
+                                if (filter.isActive) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(BalaghatTheme.colors.accent)
+                                    )
+                                }
                             }
                         }
                     }
-                }
-            )
+                )
+            }
 
             if (isExporting) {
                 LinearProgressIndicator(
@@ -211,13 +287,15 @@ fun ReportsScreen(
                 )
             }
 
-            OneUiCapsuleTabs(
-                tabs = tabTitles,
-                selectedIndex = selectedTab,
-                onSelectTab = viewModel::selectTab
-            )
+            if (!isSelectionMode) {
+                OneUiCapsuleTabs(
+                    tabs = tabTitles,
+                    selectedIndex = selectedTab,
+                    onSelectTab = viewModel::selectTab
+                )
+            }
 
-            if (filter.isActive) {
+            if (filter.isActive && !isSelectionMode) {
                 ActiveFilterBar(
                     filter = filter,
                     types = types,
@@ -242,7 +320,14 @@ fun ReportsScreen(
                             untitledDisplayMode = preferences.untitledDisplayMode,
                             locale = locale,
                             onSelectDate = viewModel::selectDate,
-                            onOpenReport = onOpenReport
+                            onOpenReport = onOpenReport,
+                            selectedReportIds = selectedReportIds,
+                            isSelectionMode = isSelectionMode,
+                            onLongPressReport = { reportId ->
+                                view.performLightConfirmHaptic()
+                                viewModel.startSelection(reportId)
+                            },
+                            onToggleReportSelection = viewModel::toggleReportSelection
                         )
                     }
 
@@ -260,6 +345,20 @@ fun ReportsScreen(
                         )
                     }
                 }
+            }
+
+            if (isSelectionMode) {
+                BulkSelectionBottomBar(
+                    onChangeType = { showBulkTypeSheet = true },
+                    onChangeSource = { showBulkSourceSheet = true },
+                    onExport = {
+                        viewModel.checkCanExport(
+                            onReady = { showExportSheet = true },
+                            onEmpty = { scope.launch { snackbarHostState.showSnackbar(exportEmptyMsg) } }
+                        )
+                    },
+                    onDelete = { showBulkDeleteDialog = true }
+                )
             }
         }
 
@@ -298,6 +397,234 @@ fun ReportsScreen(
                 }
             },
             onDismiss = { showExportSheet = false }
+        )
+    }
+
+    if (showBulkDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showBulkDeleteDialog = false },
+            containerColor = BalaghatTheme.colors.card,
+            title = {
+                Text(
+                    text = stringResource(R.string.bulk_delete_title),
+                    color = BalaghatTheme.colors.primaryText
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.bulk_delete_message, selectedReportIds.size),
+                    color = BalaghatTheme.colors.secondaryText
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showBulkDeleteDialog = false
+                        view.performDeleteHaptic()
+                        viewModel.deleteSelectedReports { count ->
+                            scope.launch {
+                                snackbarHostState.showSnackbar(String.format(bulkDeletedTemplate, count))
+                            }
+                        }
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_delete),
+                        color = BalaghatTheme.colors.accent
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkDeleteDialog = false }) {
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        color = BalaghatTheme.colors.secondaryText
+                    )
+                }
+            }
+        )
+    }
+
+    if (showBulkTypeSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showBulkTypeSheet = false },
+            sheetState = sheetState,
+            shape = RoundedCornerShape(
+                topStart = BalaghatDimens.BottomSheetCornerRadius,
+                topEnd = BalaghatDimens.BottomSheetCornerRadius
+            ),
+            containerColor = BalaghatTheme.colors.card
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.bulk_change_type),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = BalaghatTheme.colors.primaryText,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                )
+                types.forEachIndexed { index, type ->
+                    OneUiListRow(
+                        title = type.name,
+                        showChevron = false,
+                        onClick = {
+                            showBulkTypeSheet = false
+                            view.performLightConfirmHaptic()
+                            viewModel.changeTypeForSelected(type.id) { count ->
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(String.format(bulkUpdatedTemplate, count))
+                                }
+                            }
+                        }
+                    )
+                    if (index < types.lastIndex) {
+                        OneUiDivider()
+                    }
+                }
+            }
+        }
+    }
+
+    if (showBulkSourceSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showBulkSourceSheet = false },
+            sheetState = sheetState,
+            shape = RoundedCornerShape(
+                topStart = BalaghatDimens.BottomSheetCornerRadius,
+                topEnd = BalaghatDimens.BottomSheetCornerRadius
+            ),
+            containerColor = BalaghatTheme.colors.card
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.bulk_change_source),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = BalaghatTheme.colors.primaryText,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                )
+                OneUiListRow(
+                    title = stringResource(R.string.label_no_source),
+                    showChevron = false,
+                    onClick = {
+                        showBulkSourceSheet = false
+                        view.performLightConfirmHaptic()
+                        viewModel.changeSourceForSelected(null) { count ->
+                            scope.launch {
+                                snackbarHostState.showSnackbar(String.format(bulkUpdatedTemplate, count))
+                            }
+                        }
+                    }
+                )
+                sources.forEach { source ->
+                    OneUiDivider()
+                    OneUiListRow(
+                        title = source.name,
+                        showChevron = false,
+                        onClick = {
+                            showBulkSourceSheet = false
+                            view.performLightConfirmHaptic()
+                            viewModel.changeSourceForSelected(source.id) { count ->
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(String.format(bulkUpdatedTemplate, count))
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BulkSelectionBottomBar(
+    onChangeType: () -> Unit,
+    onChangeSource: () -> Unit,
+    onExport: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = BalaghatTheme.colors.card,
+        shadowElevation = 0.dp
+    ) {
+        Column {
+            HorizontalDivider(thickness = 0.8.dp, color = BalaghatTheme.colors.divider)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .height(64.dp)
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BulkActionItem(
+                    icon = Icons.Outlined.Category,
+                    label = stringResource(R.string.label_filter_by_type),
+                    onClick = onChangeType,
+                    modifier = Modifier.weight(1f)
+                )
+                BulkActionItem(
+                    icon = Icons.Outlined.Source,
+                    label = stringResource(R.string.label_filter_by_source),
+                    onClick = onChangeSource,
+                    modifier = Modifier.weight(1f)
+                )
+                BulkActionItem(
+                    icon = Icons.Outlined.FileDownload,
+                    label = stringResource(R.string.action_export),
+                    onClick = onExport,
+                    modifier = Modifier.weight(1f)
+                )
+                BulkActionItem(
+                    icon = Icons.Outlined.DeleteOutline,
+                    label = stringResource(R.string.action_delete),
+                    onClick = onDelete,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BulkActionItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = BalaghatTheme.colors.primaryText,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = BalaghatTheme.colors.primaryText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
