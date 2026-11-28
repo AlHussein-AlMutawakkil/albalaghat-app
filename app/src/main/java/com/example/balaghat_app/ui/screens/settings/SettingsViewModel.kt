@@ -4,12 +4,15 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.balaghat_app.data.backup.BackupManager
+import com.example.balaghat_app.data.security.AppLockManager
+import com.example.balaghat_app.data.security.LockVerifyResult
 import com.example.balaghat_app.domain.model.AppLanguage
 import com.example.balaghat_app.domain.model.AppLockMode
 import com.example.balaghat_app.domain.model.AppPreferences
 import com.example.balaghat_app.domain.model.AutoLockTimeout
 import com.example.balaghat_app.domain.model.InsertDateFormat
 import com.example.balaghat_app.domain.model.InsertTimeFormat
+import com.example.balaghat_app.domain.model.LockCredentialType
 import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.model.ReportWithDetails
@@ -48,8 +51,13 @@ class SettingsViewModel @Inject constructor(
     private val typeRepository: TypeRepository,
     private val sourceRepository: SourceRepository,
     private val reportRepository: ReportRepository,
-    private val backupManager: BackupManager
+    private val backupManager: BackupManager,
+    private val appLockManager: AppLockManager
 ) : ViewModel() {
+
+    val lockMode: StateFlow<AppLockMode> = appLockManager.lockMode
+    val autoLockTimeout: StateFlow<AutoLockTimeout> = appLockManager.autoLockTimeout
+    val lockoutUntilMillis: StateFlow<Long> = appLockManager.lockoutUntilMillis
 
     val preferences: StateFlow<AppPreferences> = preferencesRepository.preferences
         .stateIn(
@@ -121,15 +129,15 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setAppLockMode(mode: AppLockMode) {
-        viewModelScope.launch {
-            preferencesRepository.setAppLockMode(mode)
-        }
+        appLockManager.setLockMode(mode)
+    }
+
+    fun disableAppLock() {
+        appLockManager.disableLock()
     }
 
     fun setAutoLockTimeout(timeout: AutoLockTimeout) {
-        viewModelScope.launch {
-            preferencesRepository.setAutoLockTimeout(timeout)
-        }
+        appLockManager.setAutoLockTimeout(timeout)
     }
 
     fun setUntitledDisplayMode(mode: UntitledDisplayMode) {
@@ -150,19 +158,25 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun setPasswordAndMode(password: String, mode: AppLockMode? = null, onDone: () -> Unit = {}) {
+    fun saveCredentialAndMode(
+        type: LockCredentialType,
+        secret: String,
+        targetMode: AppLockMode,
+        onDone: () -> Unit = {}
+    ) {
         viewModelScope.launch {
-            preferencesRepository.setPassword(password)
-            if (mode != null) {
-                preferencesRepository.setAppLockMode(mode)
-            }
+            appLockManager.saveCredentialAndMode(type, secret, targetMode)
             onDone()
         }
     }
 
-    fun verifyPassword(password: String, onResult: (Boolean) -> Unit) {
+    fun verifyCredential(
+        type: LockCredentialType,
+        secret: String,
+        onResult: (LockVerifyResult) -> Unit
+    ) {
         viewModelScope.launch {
-            onResult(preferencesRepository.verifyPassword(password))
+            onResult(appLockManager.verifyCredential(type, secret))
         }
     }
 

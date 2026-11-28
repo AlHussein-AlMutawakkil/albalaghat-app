@@ -53,6 +53,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
+import com.example.balaghat_app.ui.screens.lock.LocalAppLockManager
+import com.example.balaghat_app.ui.screens.lock.launchExternalSafely
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -977,6 +979,7 @@ fun BackupRestoreScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val view = LocalView.current
+    val appLockManager = LocalAppLockManager.current
     var showRestoreWarning by remember { mutableStateOf(false) }
 
     val exportSuccessTemplate = stringResource(R.string.settings_backup_export_success)
@@ -1052,7 +1055,10 @@ fun BackupRestoreScreen(
                             val stamp = LocalDateTime.now().format(
                                 DateTimeFormatter.ofPattern("yyyyMMdd_HHmm", Locale.US)
                             )
-                            exportLauncher.launch("balaghat_backup_$stamp.zip")
+                            appLockManager.launchExternalSafely(
+                                exportLauncher,
+                                "balaghat_backup_$stamp.zip"
+                            )
                         }
                     }
                 )
@@ -1089,7 +1095,10 @@ fun BackupRestoreScreen(
                 TextButton(
                     onClick = {
                         showRestoreWarning = false
-                        restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                        appLockManager.launchExternalSafely(
+                            restoreLauncher,
+                            arrayOf("application/zip", "application/octet-stream", "*/*")
+                        )
                     }
                 ) {
                     Text(

@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,6 +25,7 @@ import com.example.balaghat_app.domain.model.ThemeMode
 import com.example.balaghat_app.ui.MainViewModel
 import com.example.balaghat_app.ui.navigation.BalaghatAppRoot
 import com.example.balaghat_app.ui.screens.lock.AppLockOverlayScreen
+import com.example.balaghat_app.ui.screens.lock.LocalAppLockManager
 import com.example.balaghat_app.ui.theme.BalaghatTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -38,7 +40,9 @@ class MainActivity : AppCompatActivity() {
 
         setContent {
             val preferences by mainViewModel.preferences.collectAsStateWithLifecycle()
+            val lockMode by mainViewModel.lockMode.collectAsStateWithLifecycle()
             val isLocked by mainViewModel.isLocked.collectAsStateWithLifecycle()
+            val lockoutUntilMillis by mainViewModel.lockoutUntilMillis.collectAsStateWithLifecycle()
             val isReady by mainViewModel.isReady.collectAsStateWithLifecycle()
             val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -89,23 +93,27 @@ class MainActivity : AppCompatActivity() {
                 onDispose {}
             }
 
-            BalaghatTheme(
-                themeMode = preferences.themeMode,
-                language = preferences.language
-            ) {
-                Box(
-                    modifier = androidx.compose.ui.Modifier
-                        .fillMaxSize()
-                        .background(BalaghatTheme.colors.background)
+            CompositionLocalProvider(LocalAppLockManager provides mainViewModel.appLockManager) {
+                BalaghatTheme(
+                    themeMode = preferences.themeMode,
+                    language = preferences.language
                 ) {
-                    if (isReady) {
-                        BalaghatAppRoot()
-                        if (isLocked) {
-                            AppLockOverlayScreen(
-                                lockMode = preferences.appLockMode,
-                                onVerifyPassword = mainViewModel::verifyPassword,
-                                onUnlocked = mainViewModel::unlock
-                            )
+                    Box(
+                        modifier = androidx.compose.ui.Modifier
+                            .fillMaxSize()
+                            .background(BalaghatTheme.colors.background)
+                    ) {
+                        if (isReady) {
+                            BalaghatAppRoot()
+                            if (isLocked) {
+                                AppLockOverlayScreen(
+                                    lockMode = lockMode,
+                                    lockoutUntilMillis = lockoutUntilMillis,
+                                    onVerifyCredential = mainViewModel::verifyCurrentCredential,
+                                    onVerifyBiometricSuccess = mainViewModel::unlockWithBiometric,
+                                    onUnlocked = mainViewModel::unlock
+                                )
+                            }
                         }
                     }
                 }

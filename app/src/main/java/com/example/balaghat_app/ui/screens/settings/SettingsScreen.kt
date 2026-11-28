@@ -57,6 +57,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val lockMode by viewModel.lockMode.collectAsStateWithLifecycle()
     val trashedReports by viewModel.trashedReports.collectAsStateWithLifecycle()
 
     val themeLabel = when (preferences.themeMode) {
@@ -70,11 +71,15 @@ fun SettingsScreen(
         AppLanguage.ENGLISH -> stringResource(R.string.language_english)
     }
 
-    val lockLabel = when (preferences.appLockMode) {
+    val lockLabel = when (lockMode) {
         AppLockMode.DISABLED -> stringResource(R.string.lock_disabled)
         AppLockMode.BIOMETRIC_ONLY -> stringResource(R.string.lock_biometric_only)
-        AppLockMode.PASSWORD_ONLY -> stringResource(R.string.lock_password_only)
-        AppLockMode.BIOMETRIC_AND_PASSWORD -> stringResource(R.string.lock_biometric_and_password)
+        AppLockMode.PIN_ONLY -> stringResource(R.string.lock_type_pin)
+        AppLockMode.BIOMETRIC_AND_PIN -> stringResource(R.string.lock_summary_biometric_pin)
+        AppLockMode.PATTERN_ONLY -> stringResource(R.string.lock_type_pattern)
+        AppLockMode.BIOMETRIC_AND_PATTERN -> stringResource(R.string.lock_summary_biometric_pattern)
+        AppLockMode.PASSCODE_ONLY -> stringResource(R.string.lock_type_passcode)
+        AppLockMode.BOTH -> stringResource(R.string.lock_summary_biometric_passcode)
     }
 
     val locale = remember(preferences.language) {

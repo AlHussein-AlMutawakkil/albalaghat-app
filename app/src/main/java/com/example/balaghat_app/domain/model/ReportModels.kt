@@ -128,18 +128,68 @@ enum class AppLanguage(val tag: String) {
     }
 }
 
+enum class LockCredentialType {
+    PIN,
+    PATTERN,
+    PASSCODE
+}
+
 enum class AppLockMode {
     DISABLED,
     BIOMETRIC_ONLY,
-    PASSWORD_ONLY,
-    BIOMETRIC_AND_PASSWORD
+    PIN_ONLY,
+    BIOMETRIC_AND_PIN,
+    PATTERN_ONLY,
+    BIOMETRIC_AND_PATTERN,
+    PASSCODE_ONLY,
+    BOTH;
+
+    fun credentialType(): LockCredentialType? = when (this) {
+        PIN_ONLY, BIOMETRIC_AND_PIN -> LockCredentialType.PIN
+        PATTERN_ONLY, BIOMETRIC_AND_PATTERN -> LockCredentialType.PATTERN
+        PASSCODE_ONLY, BOTH -> LockCredentialType.PASSCODE
+        DISABLED, BIOMETRIC_ONLY -> null
+    }
+
+    fun usesBiometric(): Boolean = when (this) {
+        BIOMETRIC_ONLY, BIOMETRIC_AND_PIN, BIOMETRIC_AND_PATTERN, BOTH -> true
+        DISABLED, PIN_ONLY, PATTERN_ONLY, PASSCODE_ONLY -> false
+    }
+
+    fun withBiometric(enabled: Boolean): AppLockMode = when (credentialType()) {
+        LockCredentialType.PIN -> if (enabled) BIOMETRIC_AND_PIN else PIN_ONLY
+        LockCredentialType.PATTERN -> if (enabled) BIOMETRIC_AND_PATTERN else PATTERN_ONLY
+        LockCredentialType.PASSCODE -> if (enabled) BOTH else PASSCODE_ONLY
+        null -> if (enabled && this == BIOMETRIC_ONLY) BIOMETRIC_ONLY else DISABLED
+    }
+
+    companion object {
+        fun fromRaw(raw: String?): AppLockMode = when (raw) {
+            "PASSWORD_ONLY" -> PASSCODE_ONLY
+            "BIOMETRIC_AND_PASSWORD" -> BOTH
+            else -> entries.firstOrNull { it.name == raw } ?: DISABLED
+        }
+
+        fun forCredential(type: LockCredentialType, withBiometric: Boolean): AppLockMode =
+            when (type) {
+                LockCredentialType.PIN -> if (withBiometric) BIOMETRIC_AND_PIN else PIN_ONLY
+                LockCredentialType.PATTERN -> if (withBiometric) BIOMETRIC_AND_PATTERN else PATTERN_ONLY
+                LockCredentialType.PASSCODE -> if (withBiometric) BOTH else PASSCODE_ONLY
+            }
+    }
 }
 
 enum class AutoLockTimeout(val durationMillis: Long) {
     IMMEDIATE(0L),
     ONE_MINUTE(60_000L),
-    FIVE_MINUTES(300_000L),
-    FIFTEEN_MINUTES(900_000L)
+    FIVE_MINUTES(300_000L);
+
+    companion object {
+        fun fromRaw(raw: String?): AutoLockTimeout = when (raw) {
+            "FIFTEEN_MINUTES" -> FIVE_MINUTES
+            else -> entries.firstOrNull { it.name == raw } ?: IMMEDIATE
+        }
+    }
 }
 
 enum class UntitledDisplayMode {
@@ -164,9 +214,6 @@ data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val language: AppLanguage = AppLanguage.ARABIC,
     val weekStartDay: DayOfWeek = DayOfWeek.SATURDAY,
-    val appLockMode: AppLockMode = AppLockMode.DISABLED,
-    val autoLockTimeout: AutoLockTimeout = AutoLockTimeout.IMMEDIATE,
-    val hasPassword: Boolean = false,
     val untitledDisplayMode: UntitledDisplayMode = UntitledDisplayMode.HIDE_TITLE,
     val insertTimeFormat: InsertTimeFormat = InsertTimeFormat.NUMERIC_24H,
     val insertDateFormat: InsertDateFormat = InsertDateFormat.NUMERIC

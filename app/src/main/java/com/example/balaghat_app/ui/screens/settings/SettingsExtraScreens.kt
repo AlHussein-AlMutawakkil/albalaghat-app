@@ -51,6 +51,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.example.balaghat_app.ui.screens.lock.LocalAppLockManager
+import com.example.balaghat_app.ui.screens.lock.launchExternalSafely
+import com.example.balaghat_app.ui.screens.lock.startExternalActivitySafely
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -320,6 +323,7 @@ fun PermissionsScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val appLockManager = LocalAppLockManager.current
     var refreshTick by remember { mutableIntStateOf(0) }
 
     DisposableEffect(lifecycleOwner) {
@@ -345,7 +349,7 @@ fun PermissionsScreen(
             Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
             Uri.fromParts("package", context.packageName, null)
         )
-        runCatching { context.startActivity(intent) }
+        appLockManager.startExternalActivitySafely(context, intent)
     }
 
     val isCameraGranted = remember(refreshTick) {
@@ -386,7 +390,7 @@ fun PermissionsScreen(
                     if (isCameraGranted) {
                         openAppSettings()
                     } else {
-                        cameraLauncher.launch(Manifest.permission.CAMERA)
+                        appLockManager.launchExternalSafely(cameraLauncher, Manifest.permission.CAMERA)
                     }
                 }
             )
@@ -399,7 +403,8 @@ fun PermissionsScreen(
                     if (isLocationGranted) {
                         openAppSettings()
                     } else {
-                        locationLauncher.launch(
+                        appLockManager.launchExternalSafely(
+                            locationLauncher,
                             arrayOf(
                                 Manifest.permission.ACCESS_FINE_LOCATION,
                                 Manifest.permission.ACCESS_COARSE_LOCATION
@@ -469,6 +474,7 @@ fun AboutScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val appLockManager = LocalAppLockManager.current
     var policyDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val serviceTitle = stringResource(R.string.about_service_agreement)
@@ -579,28 +585,32 @@ fun AboutScreen(
                 ContactPhoneRow(
                     phone = "776472265",
                     onDial = {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_DIAL, "tel:776472265".toUri()))
-                        }
+                        appLockManager.startExternalActivitySafely(
+                            context,
+                            Intent(Intent.ACTION_DIAL, "tel:776472265".toUri())
+                        )
                     },
                     onSms = {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_SENDTO, "smsto:776472265".toUri()))
-                        }
+                        appLockManager.startExternalActivitySafely(
+                            context,
+                            Intent(Intent.ACTION_SENDTO, "smsto:776472265".toUri())
+                        )
                     }
                 )
                 OneUiDivider()
                 ContactPhoneRow(
                     phone = "730118144",
                     onDial = {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_DIAL, "tel:730118144".toUri()))
-                        }
+                        appLockManager.startExternalActivitySafely(
+                            context,
+                            Intent(Intent.ACTION_DIAL, "tel:730118144".toUri())
+                        )
                     },
                     onSms = {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_SENDTO, "smsto:730118144".toUri()))
-                        }
+                        appLockManager.startExternalActivitySafely(
+                            context,
+                            Intent(Intent.ACTION_SENDTO, "smsto:730118144".toUri())
+                        )
                     }
                 )
                 OneUiDivider()
@@ -608,14 +618,13 @@ fun AboutScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_SENDTO,
-                                        "mailto:alhussein.ali.almutawakel@gmail.com".toUri()
-                                    )
+                            appLockManager.startExternalActivitySafely(
+                                context,
+                                Intent(
+                                    Intent.ACTION_SENDTO,
+                                    "mailto:alhussein.ali.almutawakel@gmail.com".toUri()
                                 )
-                            }
+                            )
                         }
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically

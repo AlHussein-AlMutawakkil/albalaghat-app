@@ -76,6 +76,8 @@ import com.example.balaghat_app.ui.components.OneUiListRow
 import com.example.balaghat_app.ui.components.OneUiTopBar
 import com.example.balaghat_app.ui.components.performDeleteHaptic
 import com.example.balaghat_app.ui.components.performLightConfirmHaptic
+import com.example.balaghat_app.ui.screens.lock.LocalAppLockManager
+import com.example.balaghat_app.ui.screens.lock.launchExternalSafely
 import com.example.balaghat_app.ui.theme.BalaghatDimens
 import com.example.balaghat_app.ui.theme.BalaghatTheme
 import kotlinx.coroutines.launch
@@ -119,6 +121,7 @@ fun ReportsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val view = LocalView.current
+    val appLockManager = LocalAppLockManager.current
 
     val locale = remember(preferences.language) {
         Locale.forLanguageTag(preferences.language.tag)
@@ -391,9 +394,9 @@ fun ReportsScreen(
                 )
                 val fileName = "balaghat_export_$stamp.${format.extension}"
                 when (format) {
-                    ExportFormat.ZIP -> zipExportLauncher.launch(fileName)
-                    ExportFormat.EXCEL -> excelExportLauncher.launch(fileName)
-                    ExportFormat.PDF -> pdfExportLauncher.launch(fileName)
+                    ExportFormat.ZIP -> appLockManager.launchExternalSafely(zipExportLauncher, fileName)
+                    ExportFormat.EXCEL -> appLockManager.launchExternalSafely(excelExportLauncher, fileName)
+                    ExportFormat.PDF -> appLockManager.launchExternalSafely(pdfExportLauncher, fileName)
                 }
             },
             onDismiss = { showExportSheet = false }

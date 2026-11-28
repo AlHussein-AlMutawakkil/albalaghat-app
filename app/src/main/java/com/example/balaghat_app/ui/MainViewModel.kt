@@ -2,6 +2,8 @@ package com.example.balaghat_app.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.balaghat_app.data.security.AppLockManager
+import com.example.balaghat_app.data.security.LockVerifyResult
 import com.example.balaghat_app.domain.model.AppLockMode
 import com.example.balaghat_app.domain.model.AppPreferences
 import com.example.balaghat_app.domain.repository.PreferencesRepository
@@ -17,7 +19,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
-    private val preferencesRepository: PreferencesRepository
+    preferencesRepository: PreferencesRepository,
+    val appLockManager: AppLockManager
 ) : ViewModel() {
 
     val preferences: StateFlow<AppPreferences> = preferencesRepository.preferences
@@ -27,50 +30,38 @@ class MainViewModel @Inject constructor(
             initialValue = AppPreferences()
         )
 
-    private val _isLocked = MutableStateFlow(false)
-    val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
+    val lockMode: StateFlow<AppLockMode> = appLockManager.lockMode
+    val isLocked: StateFlow<Boolean> = appLockManager.isLocked
+    val lockoutUntilMillis: StateFlow<Long> = appLockManager.lockoutUntilMillis
 
     private val _isReady = MutableStateFlow(false)
     val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
 
-    private var backgroundTimestampMillis: Long = 0L
-
     init {
         viewModelScope.launch {
-            val initial = preferencesRepository.preferences.first()
-            _isLocked.value = initial.appLockMode != AppLockMode.DISABLED
+            preferencesRepository.preferences.first()
             _isReady.value = true
         }
     }
 
     fun onAppBackgrounded() {
-        backgroundTimestampMillis = System.currentTimeMillis()
+        appLockManager.onAppBackgrounded()
     }
 
     fun onAppForegrounded() {
-        val prefs = preferences.value
-        if (prefs.appLockMode == AppLockMode.DISABLED) {
-            _isLocked.value = false
-            backgroundTimestampMillis = 0L
-            return
-        }
-        val bgTime = backgroundTimestampMillis
-        if (bgTime > 0L) {
-            val elapsed = System.currentTimeMillis() - bgTime
-            if (elapsed >= prefs.autoLockTimeout.durationMillis) {
-                _isLocked.value = true
-            }
-            backgroundTimestampMillis = 0L
-        }
+        appLockManager.onAppForegrounded()
     }
 
     fun unlock() {
-        _isLocked.value = false
+        appLockManager.unlock()
     }
 
-    fun verifyPassword(password: String, onResult: (Boolean) -> Unit) {
+    fun unlockWithBiometric(): Boolean =
+        appLockManager.unlockWithBiometric()
+
+    fun verifyCurrentCredential(secret: String, onResult: (LockVerifyResult) -> Unit) {
         viewModelScope.launch {
-            onResult(preferencesRepository.verifyPassword(password))
+            onResult(appLockManager.verifyCurrentCredential(secret))
         }
     }
 }

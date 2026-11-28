@@ -63,6 +63,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.example.balaghat_app.R
+import com.example.balaghat_app.data.security.AppLockManager
 import com.example.balaghat_app.domain.model.AttachmentKind
 import com.example.balaghat_app.domain.model.ReportLocation
 import com.example.balaghat_app.domain.model.ReportWithDetails
@@ -76,6 +77,8 @@ import com.example.balaghat_app.ui.components.OneUiDivider
 import com.example.balaghat_app.ui.components.OneUiListRow
 import com.example.balaghat_app.ui.components.OneUiTopBar
 import com.example.balaghat_app.ui.components.performDeleteHaptic
+import com.example.balaghat_app.ui.screens.lock.LocalAppLockManager
+import com.example.balaghat_app.ui.screens.lock.startExternalActivitySafely
 import com.example.balaghat_app.ui.theme.BalaghatTheme
 import kotlinx.coroutines.launch
 import java.io.File
@@ -90,6 +93,7 @@ fun ReportDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val view = LocalView.current
+    val appLockManager = LocalAppLockManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -153,11 +157,10 @@ fun ReportDetailScreen(
                                     imageUris,
                                     untitledLabel
                                 )
-                                runCatching {
-                                    context.startActivity(
-                                        Intent.createChooser(shareIntent, shareTitle)
-                                    )
-                                }
+                                appLockManager.startExternalActivitySafely(
+                                    context = context,
+                                    intent = Intent.createChooser(shareIntent, shareTitle)
+                                )
                             }
                         ) {
                             Icon(
@@ -364,7 +367,7 @@ fun ReportDetailScreen(
                                         trailingContent = {
                                             TextButton(
                                                 onClick = {
-                                                    if (!openCoordinatesInExternalApp(context, location)) {
+                                                    if (!openCoordinatesInExternalApp(context, appLockManager, location)) {
                                                         scope.launch { snackbarHostState.showSnackbar(noMapsAppMsg) }
                                                     }
                                                 }
@@ -429,10 +432,10 @@ fun ReportDetailScreen(
                                                                         setDataAndType(uri, mime)
                                                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                                                     }
-                                                                    val opened = runCatching {
-                                                                        context.startActivity(viewIntent)
-                                                                        true
-                                                                    }.getOrDefault(false)
+                                                                    val opened = appLockManager.startExternalActivitySafely(
+                                                                        context = context,
+                                                                        intent = viewIntent
+                                                                    )
                                                                     if (!opened) {
                                                                         scope.launch { snackbarHostState.showSnackbar(noFileAppMsg) }
                                                                     }
@@ -621,6 +624,7 @@ private fun buildShareReportIntent(
 
 private fun openCoordinatesInExternalApp(
     context: Context,
+    appLockManager: AppLockManager?,
     location: ReportLocation
 ): Boolean {
     val label = location.name?.takeIf { it.isNotBlank() }
@@ -629,8 +633,5 @@ private fun openCoordinatesInExternalApp(
         "geo:${location.latitude},${location.longitude}?q=${location.latitude},${location.longitude}(${Uri.encode(label)})"
     )
     val intent = Intent(Intent.ACTION_VIEW, uri)
-    return runCatching {
-        context.startActivity(intent)
-        true
-    }.getOrDefault(false)
+    return appLockManager.startExternalActivitySafely(context, intent)
 }

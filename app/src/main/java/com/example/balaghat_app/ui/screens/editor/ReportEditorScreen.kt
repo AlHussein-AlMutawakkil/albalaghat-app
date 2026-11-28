@@ -129,6 +129,9 @@ import com.example.balaghat_app.ui.components.OneUiTimePickerDialog
 import com.example.balaghat_app.ui.components.OneUiTopBar
 import com.example.balaghat_app.ui.components.performDeleteHaptic
 import com.example.balaghat_app.ui.components.performLightConfirmHaptic
+import com.example.balaghat_app.ui.screens.lock.LocalAppLockManager
+import com.example.balaghat_app.ui.screens.lock.launchExternalSafely
+import com.example.balaghat_app.ui.screens.lock.startExternalActivitySafely
 import com.example.balaghat_app.ui.theme.BalaghatDimens
 import com.example.balaghat_app.ui.theme.BalaghatTheme
 import kotlinx.coroutines.launch
@@ -152,6 +155,7 @@ fun ReportEditorScreen(
 
     val context = LocalContext.current
     val view = LocalView.current
+    val appLockManager = LocalAppLockManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val descriptionFocusRequester = remember { FocusRequester() }
@@ -243,7 +247,7 @@ fun ReportEditorScreen(
     val launchCameraCapture = {
         val (file, uri) = viewModel.createCameraCaptureTarget()
         pendingCameraFile = file
-        takePictureLauncher.launch(uri)
+        appLockManager.launchExternalSafely(takePictureLauncher, uri)
     }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
@@ -857,10 +861,10 @@ fun ReportEditorScreen(
                                                 setDataAndType(uri, mime)
                                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                             }
-                                            val opened = runCatching {
-                                                context.startActivity(viewIntent)
-                                                true
-                                            }.getOrDefault(false)
+                                            val opened = appLockManager.startExternalActivitySafely(
+                                                context = context,
+                                                intent = viewIntent
+                                            )
                                             if (!opened) {
                                                 scope.launch { snackbarHostState.showSnackbar(noFileAppMsg) }
                                             }
@@ -1065,7 +1069,8 @@ fun ReportEditorScreen(
                     showChevron = false,
                     onClick = {
                         showAttachmentSheet = false
-                        galleryPickerLauncher.launch(
+                        appLockManager.launchExternalSafely(
+                            galleryPickerLauncher,
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     }
@@ -1077,7 +1082,7 @@ fun ReportEditorScreen(
                     showChevron = false,
                     onClick = {
                         showAttachmentSheet = false
-                        filePickerLauncher.launch(arrayOf("*/*"))
+                        appLockManager.launchExternalSafely(filePickerLauncher, arrayOf("*/*"))
                     }
                 )
             }
@@ -1228,7 +1233,10 @@ fun ReportEditorScreen(
                 TextButton(
                     onClick = {
                         showCameraRationale = false
-                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        appLockManager.launchExternalSafely(
+                            cameraPermissionLauncher,
+                            Manifest.permission.CAMERA
+                        )
                     }
                 ) {
                     Text(
@@ -1260,7 +1268,8 @@ fun ReportEditorScreen(
                 TextButton(
                     onClick = {
                         showLocationRationale = false
-                        locationPermissionLauncher.launch(
+                        appLockManager.launchExternalSafely(
+                            locationPermissionLauncher,
                             arrayOf(
                                 Manifest.permission.ACCESS_FINE_LOCATION,
                                 Manifest.permission.ACCESS_COARSE_LOCATION
