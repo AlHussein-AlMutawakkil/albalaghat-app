@@ -13,24 +13,31 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,11 +46,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.balaghat_app.R
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.theme.BalaghatDimens
@@ -275,53 +285,94 @@ fun OneUiTimePickerDialog(
         initialMinute = initialTime.minute,
         is24Hour = true
     )
+    var useKeyboardInput by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
+    val pickerColors = TimePickerDefaults.colors(
+        clockDialColor = BalaghatTheme.colors.background,
+        selectorColor = BalaghatTheme.colors.accent,
         containerColor = BalaghatTheme.colors.card,
-        title = {
-            Text(
-                text = stringResource(R.string.label_pick_time),
-                style = MaterialTheme.typography.titleMedium,
-                color = BalaghatTheme.colors.primaryText
-            )
-        },
-        text = {
-            TimePicker(
-                state = state,
-                colors = TimePickerDefaults.colors(
-                    clockDialColor = BalaghatTheme.colors.background,
-                    selectorColor = BalaghatTheme.colors.accent,
-                    containerColor = BalaghatTheme.colors.card,
-                    clockDialSelectedContentColor = BalaghatTheme.colors.onAccent,
-                    clockDialUnselectedContentColor = BalaghatTheme.colors.primaryText,
-                    timeSelectorSelectedContainerColor = BalaghatTheme.colors.accent.copy(alpha = 0.14f),
-                    timeSelectorUnselectedContainerColor = BalaghatTheme.colors.background,
-                    timeSelectorSelectedContentColor = BalaghatTheme.colors.accent,
-                    timeSelectorUnselectedContentColor = BalaghatTheme.colors.primaryText
-                )
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onTimeSelected(LocalTime.of(state.hour, state.minute))
-                    onDismiss()
-                }
+        clockDialSelectedContentColor = BalaghatTheme.colors.onAccent,
+        clockDialUnselectedContentColor = BalaghatTheme.colors.primaryText,
+        timeSelectorSelectedContainerColor = BalaghatTheme.colors.accent.copy(alpha = 0.14f),
+        timeSelectorUnselectedContainerColor = BalaghatTheme.colors.background,
+        timeSelectorSelectedContentColor = BalaghatTheme.colors.accent,
+        timeSelectorUnselectedContentColor = BalaghatTheme.colors.primaryText
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = BalaghatTheme.colors.card,
+            modifier = Modifier
+                .padding(horizontal = 20.dp)
+                .widthIn(max = 360.dp)
+                .fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = stringResource(R.string.action_confirm),
-                    color = BalaghatTheme.colors.accent
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    text = stringResource(R.string.action_cancel),
-                    color = BalaghatTheme.colors.secondaryText
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.label_pick_time),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = BalaghatTheme.colors.primaryText
+                    )
+                    IconButton(onClick = { useKeyboardInput = !useKeyboardInput }) {
+                        Icon(
+                            imageVector = if (useKeyboardInput) Icons.Outlined.Schedule else Icons.Outlined.Keyboard,
+                            contentDescription = stringResource(R.string.label_switch_time_input),
+                            tint = BalaghatTheme.colors.primaryText
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Keep clock dial & 24h HH:MM fields in LTR so hour/minute order stays intuitive
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    if (useKeyboardInput) {
+                        TimeInput(state = state, colors = pickerColors)
+                    } else {
+                        TimePicker(state = state, colors = pickerColors)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            color = BalaghatTheme.colors.secondaryText
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            onTimeSelected(LocalTime.of(state.hour, state.minute))
+                            onDismiss()
+                        }
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_confirm),
+                            color = BalaghatTheme.colors.accent
+                        )
+                    }
+                }
             }
         }
-    )
+    }
 }

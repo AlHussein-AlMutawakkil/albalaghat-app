@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.balaghat_app.R
 import com.example.balaghat_app.domain.model.ReportFilter
+import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.components.OneUiDatePickerSheet
@@ -62,6 +63,7 @@ import java.util.Locale
 fun ReportsSearchFilterSheet(
     currentFilter: ReportFilter,
     types: List<ReportType>,
+    sources: List<ReportSource>,
     weekStartDay: DayOfWeek,
     locale: Locale,
     onApply: (ReportFilter) -> Unit,
@@ -70,6 +72,7 @@ fun ReportsSearchFilterSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember(currentFilter) { mutableStateOf(currentFilter.query) }
     var selectedTypeId by remember(currentFilter) { mutableStateOf(currentFilter.typeId) }
+    var selectedSourceId by remember(currentFilter) { mutableStateOf(currentFilter.sourceId) }
     var startDate by remember(currentFilter) {
         mutableStateOf(currentFilter.startDateMillis?.let { DateTimeUtils.toLocalDate(it) })
     }
@@ -112,6 +115,7 @@ fun ReportsSearchFilterSheet(
                     onClick = {
                         query = ""
                         selectedTypeId = null
+                        selectedSourceId = null
                         startDate = null
                         endDate = null
                         onlyWithoutLocation = false
@@ -191,6 +195,36 @@ fun ReportsSearchFilterSheet(
                             selectedTypeId = if (selectedTypeId == type.id) null else type.id
                         }
                     )
+                }
+            }
+
+            if (sources.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.label_filter_by_source),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = BalaghatTheme.colors.secondaryText
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterCapsuleChip(
+                        label = stringResource(R.string.label_filter_all_types),
+                        selected = selectedSourceId == null,
+                        onClick = { selectedSourceId = null }
+                    )
+                    sources.forEach { source ->
+                        FilterCapsuleChip(
+                            label = source.name,
+                            selected = selectedSourceId == source.id,
+                            onClick = {
+                                selectedSourceId = if (selectedSourceId == source.id) null else source.id
+                            }
+                        )
+                    }
                 }
             }
 
@@ -298,6 +332,7 @@ fun ReportsSearchFilterSheet(
                         currentFilter.copy(
                             query = query.trim(),
                             typeId = selectedTypeId,
+                            sourceId = selectedSourceId,
                             startDateMillis = finalStart?.let { DateTimeUtils.startOfDayMillis(it) },
                             endDateMillis = finalEnd?.let { DateTimeUtils.endOfDayMillis(it) },
                             onlyWithoutLocation = onlyWithoutLocation

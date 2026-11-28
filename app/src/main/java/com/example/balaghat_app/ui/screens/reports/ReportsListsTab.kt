@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -68,13 +69,16 @@ import java.util.Locale
 private const val INITIAL_PAGER_INDEX = 1200
 
 /**
- * Daily Note-inspired list tab showing all matching reports grouped by date headers
- * (`-------- yyyy/MM/dd --------`) with horizontal dividers between reports of the same day,
- * plus an expandable swipeable monthly calendar for quick date navigation.
+ * Daily Note-inspired list tab:
+ * - Default (no active filter): displays only the selected day's reports under a clickable
+ *   date header (`════ yyyy/MM/dd ════`) with horizontal dividers between reports.
+ * - When filtering (`filter.isActive`): displays all matching reports across all dates,
+ *   grouped by date headers (`════ yyyy/MM/dd ════`) and separated by horizontal dividers.
  */
 @Composable
 fun ReportsListsTab(
     selectedDate: LocalDate,
+    dayReports: List<ReportWithDetails>,
     pagedGroupedReports: LazyPagingItems<ReportListEntry>,
     filter: ReportFilter,
     dayCounts: Map<LocalDate, Int>,
@@ -92,8 +96,10 @@ fun ReportsListsTab(
         initialPage = INITIAL_PAGER_INDEX,
         pageCount = { INITIAL_PAGER_INDEX * 2 + 1 }
     )
-    val listState = rememberLazyListState()
+    val filteredListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+
+    val isFilterMode = filter.isActive
 
     LaunchedEffect(selectedDate) {
         val targetOffset = java.time.temporal.ChronoUnit.MONTHS.between(
@@ -106,21 +112,29 @@ fun ReportsListsTab(
         }
     }
 
-    LaunchedEffect(pendingScrollDate, pagedGroupedReports.itemCount, pagedGroupedReports.loadState.append) {
+    LaunchedEffect(
+        pendingScrollDate,
+        isFilterMode,
+        pagedGroupedReports.itemCount,
+        pagedGroupedReports.loadState.append
+    ) {
+        if (!isFilterMode) {
+            pendingScrollDate = null
+            return@LaunchedEffect
+        }
         val target = pendingScrollDate ?: return@LaunchedEffect
         val snapshot = pagedGroupedReports.itemSnapshotList
         val targetIdx = snapshot.items.indexOfFirst {
             it is ReportListEntry.DateHeader && it.date == target
         }
         if (targetIdx >= 0) {
-            listState.animateScrollToItem(targetIdx)
+            filteredListState.animateScrollToItem(targetIdx)
             pendingScrollDate = null
         } else if ((dayCounts[target] ?: 0) > 0 &&
             pagedGroupedReports.loadState.append !is LoadState.Loading &&
             !pagedGroupedReports.loadState.append.endOfPaginationReached &&
             pagedGroupedReports.itemCount > 0
         ) {
-            // Trigger next page load until the chosen date header is materialized
             pagedGroupedReports[pagedGroupedReports.itemCount - 1]
         } else if (pagedGroupedReports.loadState.append.endOfPaginationReached ||
             (dayCounts[target] ?: 0) == 0
@@ -135,6 +149,13 @@ fun ReportsListsTab(
             .background(BalaghatTheme.colors.card)
             .animateContentSize()
     ) {
+        if (!isFilterMode) {
+            DateHeaderRow(
+                date = selectedDate,
+                onClick = { isCalendarExpanded = !isCalendarExpanded }
+            )
+        }
+
         // Slide-down borderless monthly calendar with horizontal swipe & swipe-up collapse
         AnimatedVisibility(
             visible = isCalendarExpanded,
@@ -175,7 +196,9 @@ fun ReportsListsTab(
                         onClick = {
                             val today = LocalDate.now()
                             onSelectDate(today)
-                            pendingScrollDate = today
+                            if (isFilterMode) {
+                                pendingScrollDate = today
+                            }
                             scope.launch {
                                 val offset = java.time.temporal.ChronoUnit.MONTHS.between(
                                     baseMonth,
@@ -209,7 +232,9 @@ fun ReportsListsTab(
                         showMonthHeader = false,
                         onSelectDate = { date ->
                             onSelectDate(date)
-                            pendingScrollDate = date
+                            if (isFilterMode) {
+                                pendingScrollDate = date
+                            }
                             isCalendarExpanded = false
                         },
                         onPreviousMonth = {},
@@ -223,75 +248,104 @@ fun ReportsListsTab(
             }
         }
 
-        val isInitialLoading = pagedGroupedReports.loadState.refresh is LoadState.Loading &&
-            pagedGroupedReports.itemCount == 0
+        if (isFilterMode) {
+            val isInitialLoading = pagedGroupedReports.loadState.refresh is LoadState.Loading &&
+                pagedGroupedReports.itemCount == 0
 
-        when {
-            isInitialLoading -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = BalaghatTheme.colors.accent)
+            when {
+                isInitialLoading -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = BalaghatTheme.colors.accent)
+                    }
                 }
-            }
 
-            pagedGroupedReports.itemCount == 0 -> {
-                DateHeaderRow(
-                    date = selectedDate,
-                    onClick = { isCalendarExpanded = !isCalendarExpanded }
-                )
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    OneUiEmptyState(
-                        icon = if (filter.isActive) Icons.Outlined.SearchOff else Icons.Outlined.Description,
-                        message = stringResource(
-                            if (filter.isActive) R.string.empty_reports_filter else R.string.empty_reports_all
-                        )
+                pagedGroupedReports.itemCount == 0 -> {
+                    DateHeaderRow(
+                        date = selectedDate,
+                        onClick = { isCalendarExpanded = !isCalendarExpanded }
                     )
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        OneUiEmptyState(
+                            icon = Icons.Outlined.SearchOff,
+                            message = stringResource(R.string.empty_reports_filter)
+                        )
+                    }
+                }
+
+                else -> {
+                    LazyColumn(
+                        state = filteredListState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
+                    ) {
+                        items(
+                            count = pagedGroupedReports.itemCount,
+                            key = pagedGroupedReports.itemKey { entry ->
+                                when (entry) {
+                                    is ReportListEntry.DateHeader -> "header_${entry.date}"
+                                    is ReportListEntry.ReportItem -> "report_${entry.details.report.id}"
+                                    is ReportListEntry.Divider -> entry.key
+                                }
+                            }
+                        ) { index ->
+                            when (val entry = pagedGroupedReports[index]) {
+                                is ReportListEntry.DateHeader -> {
+                                    DateHeaderRow(
+                                        date = entry.date,
+                                        onClick = { isCalendarExpanded = !isCalendarExpanded }
+                                    )
+                                }
+
+                                is ReportListEntry.ReportItem -> {
+                                    DailyNoteReportItem(
+                                        item = entry.details,
+                                        showFullDate = false,
+                                        onClick = { onOpenReport(entry.details.report.id) }
+                                    )
+                                }
+
+                                is ReportListEntry.Divider -> {
+                                    OneUiDivider(inset = 24.dp)
+                                }
+
+                                null -> Unit
+                            }
+                        }
+                    }
                 }
             }
-
-            else -> {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
-                ) {
-                    items(
-                        count = pagedGroupedReports.itemCount,
-                        key = pagedGroupedReports.itemKey { entry ->
-                            when (entry) {
-                                is ReportListEntry.DateHeader -> "header_${entry.date}"
-                                is ReportListEntry.ReportItem -> "report_${entry.details.report.id}"
-                                is ReportListEntry.Divider -> entry.key
-                            }
-                        }
-                    ) { index ->
-                        when (val entry = pagedGroupedReports[index]) {
-                            is ReportListEntry.DateHeader -> {
-                                DateHeaderRow(
-                                    date = entry.date,
-                                    onClick = { isCalendarExpanded = !isCalendarExpanded }
-                                )
-                            }
-
-                            is ReportListEntry.ReportItem -> {
-                                DailyNoteReportItem(
-                                    item = entry.details,
-                                    showFullDate = false,
-                                    onClick = { onOpenReport(entry.details.report.id) }
-                                )
-                            }
-
-                            is ReportListEntry.Divider -> {
-                                OneUiDivider(inset = 24.dp)
-                            }
-
-                            null -> Unit
-                        }
+        } else if (dayReports.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                OneUiEmptyState(
+                    icon = Icons.Outlined.Description,
+                    message = stringResource(R.string.empty_reports_day)
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
+            ) {
+                itemsIndexed(
+                    items = dayReports,
+                    key = { _, item -> item.report.id }
+                ) { index, item ->
+                    DailyNoteReportItem(
+                        item = item,
+                        showFullDate = false,
+                        onClick = { onOpenReport(item.report.id) }
+                    )
+                    if (index < dayReports.lastIndex) {
+                        OneUiDivider(inset = 24.dp)
                     }
                 }
             }
@@ -314,18 +368,18 @@ private fun DateHeaderRow(
     ) {
         HorizontalDivider(
             modifier = Modifier.weight(1f),
-            thickness = 0.8.dp,
+            thickness = 1.6.dp,
             color = BalaghatTheme.colors.divider
         )
         Text(
             text = DateTimeUtils.formatDate(date),
             style = MaterialTheme.typography.bodyMedium,
             color = BalaghatTheme.colors.secondaryText,
-            modifier = Modifier.padding(horizontal = 16.dp)
+            modifier = Modifier.padding(horizontal = 14.dp)
         )
         HorizontalDivider(
             modifier = Modifier.weight(1f),
-            thickness = 0.8.dp,
+            thickness = 1.6.dp,
             color = BalaghatTheme.colors.divider
         )
     }
@@ -364,8 +418,9 @@ fun DailyNoteReportItem(
             } else {
                 ""
             }
+            val sourcePart = item.source?.let { " · ${it.name}" }.orEmpty()
             Text(
-                text = "$datePrefix${item.type.name} · ${DateTimeUtils.formatTime(item.report.reportDate)}",
+                text = "$datePrefix${item.type.name}$sourcePart · ${DateTimeUtils.formatTime(item.report.reportDate)}",
                 style = MaterialTheme.typography.labelMedium,
                 color = BalaghatTheme.colors.secondaryText,
                 maxLines = 1

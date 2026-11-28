@@ -66,6 +66,7 @@ class ReportExportManager @Inject constructor(
                 XlsxWriter.ColumnSpec("التاريخ", 14),
                 XlsxWriter.ColumnSpec("الوقت", 10),
                 XlsxWriter.ColumnSpec("النوع", 18),
+                XlsxWriter.ColumnSpec("المصدر", 18),
                 XlsxWriter.ColumnSpec("العنوان", 28),
                 XlsxWriter.ColumnSpec("التفاصيل", 45),
                 XlsxWriter.ColumnSpec("المواقع", 34),
@@ -76,6 +77,7 @@ class ReportExportManager @Inject constructor(
                 XlsxWriter.ColumnSpec("Date", 14),
                 XlsxWriter.ColumnSpec("Time", 10),
                 XlsxWriter.ColumnSpec("Type", 18),
+                XlsxWriter.ColumnSpec("Source", 18),
                 XlsxWriter.ColumnSpec("Title", 28),
                 XlsxWriter.ColumnSpec("Description", 45),
                 XlsxWriter.ColumnSpec("Locations", 34),
@@ -92,6 +94,7 @@ class ReportExportManager @Inject constructor(
                 DateTimeUtils.formatDate(item.report.reportDate),
                 DateTimeUtils.formatTime(item.report.reportDate),
                 item.type.name,
+                item.source?.name.orEmpty(),
                 item.report.displayTitle(untitledLabel),
                 item.report.description,
                 locationsText,
@@ -228,6 +231,10 @@ class ReportExportManager @Inject constructor(
                     )
                     val metaStr = buildString {
                         append(item.type.name)
+                        item.source?.let { src ->
+                            append(" · ")
+                            append(src.name)
+                        }
                         append(" · ")
                         append(DateTimeUtils.formatTime(item.report.reportDate))
                         if (item.attachments.isNotEmpty()) {

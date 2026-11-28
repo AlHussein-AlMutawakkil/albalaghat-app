@@ -6,6 +6,7 @@ import com.example.balaghat_app.data.local.db.BalaghatDatabase
 import com.example.balaghat_app.data.local.db.dao.AttachmentDao
 import com.example.balaghat_app.data.local.db.dao.LocationDao
 import com.example.balaghat_app.data.local.db.dao.ReportDao
+import com.example.balaghat_app.data.local.db.dao.SourceDao
 import com.example.balaghat_app.data.local.db.dao.TypeDao
 import dagger.Module
 import dagger.Provides
@@ -27,12 +28,15 @@ object DatabaseModule {
         BalaghatDatabase::class.java,
         BalaghatDatabase.DATABASE_NAME
     )
-        .addMigrations(BalaghatDatabase.MIGRATION_1_2)
+        .addMigrations(BalaghatDatabase.MIGRATION_1_2, BalaghatDatabase.MIGRATION_2_3)
         .addCallback(BalaghatDatabase.SEED_CALLBACK)
         .build()
 
     @Provides
     fun provideTypeDao(database: BalaghatDatabase): TypeDao = database.typeDao()
+
+    @Provides
+    fun provideSourceDao(database: BalaghatDatabase): SourceDao = database.sourceDao()
 
     @Provides
     fun provideReportDao(database: BalaghatDatabase): ReportDao = database.reportDao()

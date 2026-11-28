@@ -13,9 +13,11 @@ import com.example.balaghat_app.domain.model.Report
 import com.example.balaghat_app.domain.model.ReportAttachment
 import com.example.balaghat_app.domain.model.ReportLimits
 import com.example.balaghat_app.domain.model.ReportLocation
+import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.repository.PreferencesRepository
 import com.example.balaghat_app.domain.repository.ReportRepository
+import com.example.balaghat_app.domain.repository.SourceRepository
 import com.example.balaghat_app.domain.repository.TypeRepository
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.navigation.BalaghatRoutes
@@ -41,6 +43,7 @@ data class ReportEditorUiState(
     val title: String = "",
     val description: String = "",
     val selectedTypeId: Long = 0L,
+    val selectedSourceId: Long? = null,
     val selectedDate: LocalDate = LocalDate.now(),
     val selectedTime: LocalTime = LocalTime.now().withSecond(0).withNano(0),
     val locations: List<ReportLocation> = emptyList(),
@@ -55,6 +58,7 @@ class ReportEditorViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val reportRepository: ReportRepository,
     private val typeRepository: TypeRepository,
+    private val sourceRepository: SourceRepository,
     private val attachmentStorage: AttachmentStorageManager,
     private val locationHelper: LocationHelper,
     preferencesRepository: PreferencesRepository
@@ -67,6 +71,13 @@ class ReportEditorViewModel @Inject constructor(
     val uiState: StateFlow<ReportEditorUiState> = _uiState.asStateFlow()
 
     val types: StateFlow<List<ReportType>> = typeRepository.observeTypes()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = emptyList()
+        )
+
+    val sources: StateFlow<List<ReportSource>> = sourceRepository.observeSources()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000L),
@@ -87,6 +98,7 @@ class ReportEditorViewModel @Inject constructor(
         val title: String,
         val description: String,
         val typeId: Long,
+        val sourceId: Long?,
         val date: LocalDate,
         val time: LocalTime,
         val locations: List<ReportLocation>,
@@ -110,6 +122,7 @@ class ReportEditorViewModel @Inject constructor(
                         title = existing.report.title,
                         description = existing.report.description,
                         typeId = existing.report.typeId,
+                        sourceId = existing.report.sourceId,
                         date = date,
                         time = time,
                         locations = existing.locations,
@@ -122,6 +135,7 @@ class ReportEditorViewModel @Inject constructor(
                         title = existing.report.title,
                         description = existing.report.description,
                         selectedTypeId = existing.report.typeId,
+                        selectedSourceId = existing.report.sourceId,
                         selectedDate = date,
                         selectedTime = time,
                         locations = existing.locations,
@@ -142,6 +156,7 @@ class ReportEditorViewModel @Inject constructor(
                 title = "",
                 description = "",
                 typeId = defaultType.id,
+                sourceId = null,
                 date = initialDate,
                 time = initialTime,
                 locations = emptyList(),
@@ -152,6 +167,7 @@ class ReportEditorViewModel @Inject constructor(
                 isEditMode = false,
                 reportId = 0L,
                 selectedTypeId = defaultType.id,
+                selectedSourceId = null,
                 selectedDate = initialDate,
                 selectedTime = initialTime,
                 hasUnsavedChanges = false
@@ -171,6 +187,10 @@ class ReportEditorViewModel @Inject constructor(
         updateStateAndDirty { it.copy(selectedTypeId = typeId) }
     }
 
+    fun selectSource(sourceId: Long?) {
+        updateStateAndDirty { it.copy(selectedSourceId = sourceId) }
+    }
+
     fun updateDate(date: LocalDate) {
         updateStateAndDirty { it.copy(selectedDate = date) }
     }
@@ -188,6 +208,18 @@ class ReportEditorViewModel @Inject constructor(
         viewModelScope.launch {
             val newId = typeRepository.createType(name = trimmed, color = null)
             selectType(newId)
+        }
+    }
+
+    fun createNewSourceAndSelect(name: String, onError: () -> Unit) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) {
+            onError()
+            return
+        }
+        viewModelScope.launch {
+            val newId = sourceRepository.createSource(name = trimmed, color = null)
+            selectSource(newId)
         }
     }
 
@@ -381,6 +413,7 @@ class ReportEditorViewModel @Inject constructor(
                 report = Report(
                     id = current.reportId,
                     typeId = reportTypeId,
+                    sourceId = current.selectedSourceId,
                     title = trimmedTitle,
                     description = current.description.trimEnd(),
                     reportDate = timestamp
@@ -414,6 +447,7 @@ class ReportEditorViewModel @Inject constructor(
                 next.title != snap.title ||
                     next.description != snap.description ||
                     next.selectedTypeId != snap.typeId ||
+                    next.selectedSourceId != snap.sourceId ||
                     next.selectedDate != snap.date ||
                     next.selectedTime != snap.time ||
                     next.locations != snap.locations ||

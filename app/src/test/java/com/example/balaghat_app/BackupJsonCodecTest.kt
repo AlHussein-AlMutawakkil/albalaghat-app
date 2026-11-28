@@ -5,6 +5,7 @@ import com.example.balaghat_app.data.backup.BackupJsonCodec
 import com.example.balaghat_app.data.backup.BackupLocationRecord
 import com.example.balaghat_app.data.backup.BackupPayload
 import com.example.balaghat_app.data.backup.BackupReportRecord
+import com.example.balaghat_app.data.backup.BackupSourceRecord
 import com.example.balaghat_app.data.backup.BackupTypeRecord
 import com.example.balaghat_app.domain.model.AttachmentKind
 import org.junit.Assert.assertEquals
@@ -16,15 +17,20 @@ class BackupJsonCodecTest {
     @Test
     fun encodeAndDecode_roundTripsArabicTextLocationsAndAttachments() {
         val original = BackupPayload(
-            version = 1,
+            version = 2,
             types = listOf(
                 BackupTypeRecord(1L, "عام", null),
                 BackupTypeRecord(2L, "صيانة", 0xFF1A2BD6)
+            ),
+            sources = listOf(
+                BackupSourceRecord(1L, "مباشر", null),
+                BackupSourceRecord(2L, "ميداني", 0xFF3E3E3E)
             ),
             reports = listOf(
                 BackupReportRecord(
                     id = 10L,
                     typeId = 2L,
+                    sourceId = 1L,
                     title = "انقطاع إنارة \"الشارع\" الرئيسي",
                     description = "سطر أول\nسطر ثاني مع \\ شرط",
                     reportDate = 1795804665881L,
@@ -47,6 +53,9 @@ class BackupJsonCodecTest {
         assertEquals(original.types.size, decoded.types.size)
         assertNull(decoded.types[0].color)
         assertEquals(0xFF1A2BD6L, decoded.types[1].color)
+        assertEquals(2, decoded.sources.size)
+        assertEquals("مباشر", decoded.sources[0].name)
+        assertEquals(1L, decoded.reports[0].sourceId)
         assertEquals(original.reports[0].title, decoded.reports[0].title)
         assertEquals(original.reports[0].description, decoded.reports[0].description)
         assertEquals(1795815000000L, decoded.reports[0].deletedAt)

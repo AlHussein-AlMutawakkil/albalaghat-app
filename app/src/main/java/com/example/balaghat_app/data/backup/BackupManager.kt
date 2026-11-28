@@ -7,10 +7,12 @@ import com.example.balaghat_app.data.local.db.BalaghatDatabase
 import com.example.balaghat_app.data.local.db.dao.AttachmentDao
 import com.example.balaghat_app.data.local.db.dao.LocationDao
 import com.example.balaghat_app.data.local.db.dao.ReportDao
+import com.example.balaghat_app.data.local.db.dao.SourceDao
 import com.example.balaghat_app.data.local.db.dao.TypeDao
 import com.example.balaghat_app.data.local.db.entity.AttachmentEntity
 import com.example.balaghat_app.data.local.db.entity.LocationEntity
 import com.example.balaghat_app.data.local.db.entity.ReportEntity
+import com.example.balaghat_app.data.local.db.entity.ReportSourceEntity
 import com.example.balaghat_app.data.local.db.entity.ReportTypeEntity
 import com.example.balaghat_app.data.storage.AttachmentStorageManager
 import com.example.balaghat_app.domain.model.ReportWithDetails
@@ -31,6 +33,7 @@ class BackupManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val database: BalaghatDatabase,
     private val typeDao: TypeDao,
+    private val sourceDao: SourceDao,
     private val reportDao: ReportDao,
     private val locationDao: LocationDao,
     private val attachmentDao: AttachmentDao,
@@ -39,15 +42,20 @@ class BackupManager @Inject constructor(
 
     suspend fun exportBackup(destinationUri: Uri): Int = withContext(Dispatchers.IO) {
         val types = typeDao.getAll()
+        val sources = sourceDao.getAll()
         val fullReports = reportDao.observeAllIncludingTrashed().first()
         val payload = BackupPayload(
             types = types.map { t ->
                 BackupTypeRecord(id = t.id, name = t.name, color = t.color)
             },
+            sources = sources.map { s ->
+                BackupSourceRecord(id = s.id, name = s.name, color = s.color)
+            },
             reports = fullReports.map { r ->
                 BackupReportRecord(
                     id = r.report.id,
                     typeId = r.report.typeId,
+                    sourceId = r.report.sourceId,
                     title = r.report.title,
                     description = r.report.description,
                     reportDate = r.report.reportDate,
@@ -95,14 +103,19 @@ class BackupManager @Inject constructor(
         destinationUri: Uri
     ): Int = withContext(Dispatchers.IO) {
         val usedTypes = reports.map { it.type }.distinctBy { it.id }.sortedBy { it.id }
+        val usedSources = reports.mapNotNull { it.source }.distinctBy { it.id }.sortedBy { it.id }
         val payload = BackupPayload(
             types = usedTypes.map { t ->
                 BackupTypeRecord(id = t.id, name = t.name, color = t.color)
+            },
+            sources = usedSources.map { s ->
+                BackupSourceRecord(id = s.id, name = s.name, color = s.color)
             },
             reports = reports.map { item ->
                 BackupReportRecord(
                     id = item.report.id,
                     typeId = item.report.typeId,
+                    sourceId = item.report.sourceId,
                     title = item.report.title,
                     description = item.report.description,
                     reportDate = item.report.reportDate,
@@ -210,6 +223,14 @@ class BackupManager @Inject constructor(
                 payload.types.map { ReportTypeEntity(id = it.id, name = it.name, color = it.color) }
             }
 
+            val sourcesToRestore = if (payload.sources.isEmpty()) {
+                BalaghatDatabase.DEFAULT_SOURCE_NAMES.mapIndexed { idx, name ->
+                    ReportSourceEntity(id = (idx + 1).toLong(), name = name, color = null)
+                }
+            } else {
+                payload.sources.map { ReportSourceEntity(id = it.id, name = it.name, color = it.color) }
+            }
+
             val destDir = attachmentStorage.attachmentsDir
             val restoredAttachments = payload.attachments.map { rec ->
                 val targetFile = File(destDir, File(rec.fileName).name)
@@ -225,14 +246,17 @@ class BackupManager @Inject constructor(
                 attachmentDao.deleteAll()
                 locationDao.deleteAll()
                 reportDao.deleteAll()
+                sourceDao.deleteAll()
                 typeDao.deleteAll()
 
                 typeDao.insertAll(typesToRestore)
+                sourceDao.insertAll(sourcesToRestore)
                 payload.reports.forEach { r ->
                     reportDao.insert(
                         ReportEntity(
                             id = r.id,
                             typeId = r.typeId,
+                            sourceId = r.sourceId,
                             title = r.title,
                             description = r.description,
                             reportDate = r.reportDate,

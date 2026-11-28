@@ -3,11 +3,13 @@ package com.example.balaghat_app.data.local.db
 import com.example.balaghat_app.data.local.db.entity.AttachmentEntity
 import com.example.balaghat_app.data.local.db.entity.LocationEntity
 import com.example.balaghat_app.data.local.db.entity.ReportEntity
+import com.example.balaghat_app.data.local.db.entity.ReportSourceEntity
 import com.example.balaghat_app.data.local.db.entity.ReportTypeEntity
 import com.example.balaghat_app.data.local.db.entity.ReportWithRelations
 import com.example.balaghat_app.domain.model.Report
 import com.example.balaghat_app.domain.model.ReportAttachment
 import com.example.balaghat_app.domain.model.ReportLocation
+import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.model.ReportWithDetails
 
@@ -23,9 +25,22 @@ fun ReportType.toEntity(): ReportTypeEntity = ReportTypeEntity(
     color = color
 )
 
+fun ReportSourceEntity.toDomain(): ReportSource = ReportSource(
+    id = id,
+    name = name,
+    color = color
+)
+
+fun ReportSource.toEntity(): ReportSourceEntity = ReportSourceEntity(
+    id = id,
+    name = name,
+    color = color
+)
+
 fun ReportEntity.toDomain(): Report = Report(
     id = id,
     typeId = typeId,
+    sourceId = sourceId,
     title = title,
     description = description,
     reportDate = reportDate,
@@ -35,6 +50,7 @@ fun ReportEntity.toDomain(): Report = Report(
 fun Report.toEntity(): ReportEntity = ReportEntity(
     id = id,
     typeId = typeId,
+    sourceId = sourceId,
     title = title,
     description = description,
     reportDate = reportDate,
@@ -74,6 +90,7 @@ fun ReportAttachment.toEntity(reportId: Long): AttachmentEntity = AttachmentEnti
 fun ReportWithRelations.toDomain(): ReportWithDetails = ReportWithDetails(
     report = report.toDomain(),
     type = type.toDomain(),
+    source = source?.toDomain(),
     locations = locations.map { it.toDomain() },
     attachments = attachments.map { it.toDomain() }
 )

@@ -58,6 +58,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.balaghat_app.R
 import com.example.balaghat_app.domain.model.AppLanguage
+import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.model.ThemeMode
 import com.example.balaghat_app.domain.util.DateTimeUtils
@@ -336,6 +337,7 @@ fun TypesManagementScreen(
     if (showAddDialog) {
         TypeEditorDialog(
             title = stringResource(R.string.settings_types_add),
+            placeholder = stringResource(R.string.hint_new_type_name),
             initialName = "",
             initialColor = null,
             onConfirm = { name, color ->
@@ -351,6 +353,7 @@ fun TypesManagementScreen(
     editingType?.let { type ->
         TypeEditorDialog(
             title = stringResource(R.string.settings_types_edit),
+            placeholder = stringResource(R.string.hint_new_type_name),
             initialName = type.name,
             initialColor = type.color,
             onConfirm = { name, color ->
@@ -465,8 +468,291 @@ fun TypesManagementScreen(
 }
 
 @Composable
+fun SourcesManagementScreen(
+    onBack: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel()
+) {
+    val sourcesWithUsage by viewModel.sourcesWithUsage.collectAsStateWithLifecycle()
+    val view = LocalView.current
+
+    var editingSource by remember { mutableStateOf<ReportSource?>(null) }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var deletingSource by remember { mutableStateOf<SourceWithUsage?>(null) }
+    var reassignTarget by remember { mutableStateOf<SourceWithUsage?>(null) }
+
+    Scaffold(
+        containerColor = BalaghatTheme.colors.background
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = innerPadding.calculateBottomPadding())
+        ) {
+            OneUiTopBar(
+                title = stringResource(R.string.settings_sources),
+                showBack = true,
+                onBackClick = onBack,
+                actions = {
+                    IconButton(onClick = { showAddDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = stringResource(R.string.settings_sources_add),
+                            tint = BalaghatTheme.colors.primaryText
+                        )
+                    }
+                }
+            )
+
+            if (sourcesWithUsage.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_sources_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BalaghatTheme.colors.secondaryText
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        OneUiCard {
+                            sourcesWithUsage.forEachIndexed { index, entry ->
+                                OneUiListRow(
+                                    title = entry.source.name,
+                                    subtitle = stringResource(
+                                        R.string.settings_types_reports_count,
+                                        entry.reportCount
+                                    ),
+                                    showChevron = false,
+                                    onClick = { editingSource = entry.source },
+                                    trailingContent = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (entry.source.color != null) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(12.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color(entry.source.color.toInt()))
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                            }
+                                            var menuExpanded by remember { mutableStateOf(false) }
+                                            Box {
+                                                IconButton(onClick = { menuExpanded = true }) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.MoreVert,
+                                                        contentDescription = stringResource(R.string.action_more),
+                                                        tint = BalaghatTheme.colors.secondaryText,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                                DropdownMenu(
+                                                    expanded = menuExpanded,
+                                                    onDismissRequest = { menuExpanded = false },
+                                                    containerColor = BalaghatTheme.colors.card,
+                                                    shape = RoundedCornerShape(16.dp)
+                                                ) {
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                text = stringResource(R.string.action_edit),
+                                                                color = BalaghatTheme.colors.primaryText
+                                                            )
+                                                        },
+                                                        leadingIcon = {
+                                                            Icon(
+                                                                imageVector = Icons.Outlined.Edit,
+                                                                contentDescription = null,
+                                                                tint = BalaghatTheme.colors.primaryText,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            menuExpanded = false
+                                                            editingSource = entry.source
+                                                        }
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                text = stringResource(R.string.action_delete),
+                                                                color = BalaghatTheme.colors.primaryText
+                                                            )
+                                                        },
+                                                        leadingIcon = {
+                                                            Icon(
+                                                                imageVector = Icons.Outlined.DeleteOutline,
+                                                                contentDescription = null,
+                                                                tint = BalaghatTheme.colors.secondaryText,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            menuExpanded = false
+                                                            deletingSource = entry
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                )
+                                if (index < sourcesWithUsage.lastIndex) {
+                                    OneUiDivider()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        TypeEditorDialog(
+            title = stringResource(R.string.settings_sources_add),
+            placeholder = stringResource(R.string.hint_new_source_name),
+            initialName = "",
+            initialColor = null,
+            onConfirm = { name, color ->
+                showAddDialog = false
+                viewModel.createSource(name, color) {
+                    view.performLightConfirmHaptic()
+                }
+            },
+            onDismiss = { showAddDialog = false }
+        )
+    }
+
+    editingSource?.let { source ->
+        TypeEditorDialog(
+            title = stringResource(R.string.settings_sources_edit),
+            placeholder = stringResource(R.string.hint_new_source_name),
+            initialName = source.name,
+            initialColor = source.color,
+            onConfirm = { name, color ->
+                editingSource = null
+                viewModel.updateSource(source.copy(name = name, color = color)) {
+                    view.performLightConfirmHaptic()
+                }
+            },
+            onDismiss = { editingSource = null }
+        )
+    }
+
+    deletingSource?.let { target ->
+        val otherSources = sourcesWithUsage.filter { it.source.id != target.source.id }
+        if (target.reportCount == 0) {
+            AlertDialog(
+                onDismissRequest = { deletingSource = null },
+                containerColor = BalaghatTheme.colors.card,
+                title = { Text(text = stringResource(R.string.settings_sources_delete_title)) },
+                text = {
+                    Text(
+                        text = stringResource(R.string.settings_sources_delete_empty, target.source.name)
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            deletingSource = null
+                            viewModel.attemptDeleteSource(
+                                source = target.source,
+                                onDeleted = { view.performDeleteHaptic() },
+                                onInUse = { count -> reassignTarget = target.copy(reportCount = count) }
+                            )
+                        }
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_delete),
+                            color = BalaghatTheme.colors.accent
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deletingSource = null }) {
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            color = BalaghatTheme.colors.secondaryText
+                        )
+                    }
+                }
+            )
+        } else {
+            var chosenReplacementId by remember(target, otherSources) {
+                mutableStateOf<Long?>(otherSources.firstOrNull()?.source?.id)
+            }
+            AlertDialog(
+                onDismissRequest = { deletingSource = null },
+                containerColor = BalaghatTheme.colors.card,
+                title = { Text(text = stringResource(R.string.settings_sources_delete_title)) },
+                text = {
+                    Column {
+                        Text(
+                            text = stringResource(
+                                R.string.settings_sources_reassign_message,
+                                target.reportCount
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = BalaghatTheme.colors.secondaryText
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        otherSources.forEach { option ->
+                            OneUiSelectionRow(
+                                title = option.source.name,
+                                selected = chosenReplacementId == option.source.id,
+                                onClick = { chosenReplacementId = option.source.id }
+                            )
+                        }
+                        OneUiSelectionRow(
+                            title = stringResource(R.string.label_no_source),
+                            selected = chosenReplacementId == null,
+                            onClick = { chosenReplacementId = null }
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            deletingSource = null
+                            viewModel.reassignAndDeleteSource(target.source.id, chosenReplacementId) {
+                                view.performDeleteHaptic()
+                            }
+                        }
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_types_reassign_and_delete),
+                            color = BalaghatTheme.colors.accent
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deletingSource = null }) {
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            color = BalaghatTheme.colors.secondaryText
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    reassignTarget?.let { target ->
+        deletingSource = target
+        reassignTarget = null
+    }
+}
+
+@Composable
 private fun TypeEditorDialog(
     title: String,
+    placeholder: String,
     initialName: String,
     initialColor: Long?,
     onConfirm: (String, Long?) -> Unit,
@@ -487,7 +773,7 @@ private fun TypeEditorDialog(
                     singleLine = true,
                     placeholder = {
                         Text(
-                            text = stringResource(R.string.hint_new_type_name),
+                            text = placeholder,
                             color = BalaghatTheme.colors.secondaryText
                         )
                     },

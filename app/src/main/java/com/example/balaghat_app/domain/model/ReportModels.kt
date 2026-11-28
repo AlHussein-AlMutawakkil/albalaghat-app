@@ -18,6 +18,12 @@ data class ReportType(
     val color: Long? = null
 )
 
+data class ReportSource(
+    val id: Long = 0L,
+    val name: String,
+    val color: Long? = null
+)
+
 data class ReportLocation(
     val id: Long = 0L,
     val reportId: Long = 0L,
@@ -36,6 +42,7 @@ data class ReportAttachment(
 data class Report(
     val id: Long = 0L,
     val typeId: Long,
+    val sourceId: Long? = null,
     val title: String,
     val description: String,
     val reportDate: Long,
@@ -50,6 +57,7 @@ data class Report(
 data class ReportWithDetails(
     val report: Report,
     val type: ReportType,
+    val source: ReportSource? = null,
     val locations: List<ReportLocation>,
     val attachments: List<ReportAttachment>
 )
@@ -57,6 +65,7 @@ data class ReportWithDetails(
 data class ReportFilter(
     val query: String = "",
     val typeId: Long? = null,
+    val sourceId: Long? = null,
     val startDateMillis: Long? = null,
     val endDateMillis: Long? = null,
     val onlyWithoutLocation: Boolean = false,
@@ -65,6 +74,7 @@ data class ReportFilter(
     val isActive: Boolean
         get() = query.isNotBlank() ||
             typeId != null ||
+            sourceId != null ||
             startDateMillis != null ||
             endDateMillis != null ||
             onlyWithoutLocation ||
@@ -130,6 +140,11 @@ data class TypeCount(
     val count: Int
 )
 
+data class SourceCount(
+    val source: ReportSource?,
+    val count: Int
+)
+
 data class PeriodBarPoint(
     val label: String,
     val count: Int,
@@ -142,6 +157,7 @@ data class StatisticsData(
     val monthReports: Int,
     val reportsWithoutLocation: Int,
     val typeBreakdown: List<TypeCount>,
+    val sourceBreakdown: List<SourceCount> = emptyList(),
     val trendPoints: List<PeriodBarPoint>,
     val recentReports: List<ReportWithDetails>
 )

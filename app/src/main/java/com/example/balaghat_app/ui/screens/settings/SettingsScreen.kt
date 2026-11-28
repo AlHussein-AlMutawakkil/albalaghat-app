@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Source
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import java.util.Locale
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenTypes: () -> Unit,
+    onOpenSources: () -> Unit,
     onOpenWeekStart: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenTrash: () -> Unit,
@@ -98,7 +100,7 @@ fun SettingsScreen(
             contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Top group: Types & Start of week
+            // Top group: Types, Sources & Start of week
             item {
                 OneUiCard(contentPaddingVertical = 2.dp) {
                     OneUiListRow(
@@ -106,6 +108,13 @@ fun SettingsScreen(
                         leadingIcon = Icons.Filled.Category,
                         showChevron = false,
                         onClick = onOpenTypes
+                    )
+                    OneUiDivider()
+                    OneUiListRow(
+                        title = stringResource(R.string.settings_sources),
+                        leadingIcon = Icons.Filled.Source,
+                        showChevron = false,
+                        onClick = onOpenSources
                     )
                     OneUiDivider()
                     OneUiListRow(

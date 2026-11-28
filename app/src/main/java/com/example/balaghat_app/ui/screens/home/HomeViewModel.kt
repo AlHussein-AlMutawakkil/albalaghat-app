@@ -3,10 +3,12 @@ package com.example.balaghat_app.ui.screens.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.balaghat_app.domain.model.AppPreferences
+import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.StatisticsData
 import com.example.balaghat_app.domain.model.StatsPeriod
 import com.example.balaghat_app.domain.repository.PreferencesRepository
 import com.example.balaghat_app.domain.repository.ReportRepository
+import com.example.balaghat_app.domain.repository.SourceRepository
 import com.example.balaghat_app.domain.repository.TypeRepository
 import com.example.balaghat_app.domain.util.StatisticsCalculator
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -42,6 +44,7 @@ data class HomeUiState(
 class HomeViewModel @Inject constructor(
     reportRepository: ReportRepository,
     typeRepository: TypeRepository,
+    sourceRepository: SourceRepository,
     preferencesRepository: PreferencesRepository
 ) : ViewModel() {
 
@@ -55,6 +58,7 @@ class HomeViewModel @Inject constructor(
     val uiState: StateFlow<HomeUiState> = combine(
         reportRepository.observeAllReports(),
         typeRepository.observeTypes(),
+        sourceRepository.observeSources(),
         preferencesRepository.preferences,
         _selectedPeriod,
         _customRange,
@@ -64,10 +68,12 @@ class HomeViewModel @Inject constructor(
         val reports = values[0] as List<com.example.balaghat_app.domain.model.ReportWithDetails>
         @Suppress("UNCHECKED_CAST")
         val types = values[1] as List<com.example.balaghat_app.domain.model.ReportType>
-        val prefs = values[2] as AppPreferences
-        val period = values[3] as StatsPeriod
         @Suppress("UNCHECKED_CAST")
-        val customRange = values[4] as Pair<LocalDate?, LocalDate?>
+        val sources = values[2] as List<ReportSource>
+        val prefs = values[3] as AppPreferences
+        val period = values[4] as StatsPeriod
+        @Suppress("UNCHECKED_CAST")
+        val customRange = values[5] as Pair<LocalDate?, LocalDate?>
 
         val today = LocalDate.now()
         val locale = Locale.forLanguageTag(prefs.language.tag)
@@ -81,6 +87,7 @@ class HomeViewModel @Inject constructor(
         val stats = StatisticsCalculator.calculate(
             allReports = reports,
             types = types,
+            sources = sources,
             period = period,
             customStart = customRange.first,
             customEnd = customRange.second,

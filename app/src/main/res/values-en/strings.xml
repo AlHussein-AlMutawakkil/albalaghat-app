@@ -193,4 +193,21 @@
     <string name="export_success">Exported %d reports successfully</string>
     <string name="export_error">Could not complete export</string>
     <string name="export_empty">No matching reports to export</string>
+    <string name="settings_sources">Sources</string>
+    <string name="settings_sources_add">Add source</string>
+    <string name="settings_sources_edit">Edit source</string>
+    <string name="settings_sources_empty">No sources added yet</string>
+    <string name="settings_sources_delete_title">Delete source?</string>
+    <string name="settings_sources_delete_empty">Delete source "%s"?</string>
+    <string name="settings_sources_reassign_message">This source has %d reports. Choose another source to move them to or clear the source:</string>
+    <string name="hint_new_source_name">New source name</string>
+    <string name="label_choose_source">Source</string>
+    <string name="label_new_source">New source</string>
+    <string name="label_no_source">No source</string>
+    <string name="label_filter_by_source">Source</string>
+    <string name="stat_by_source">Reports by source</string>
+    <string name="error_source_name_required">Please enter a source name</string>
+    <string name="label_bullet_list">Bullet list</string>
+    <string name="label_numbered_list">Numbered list</string>
+    <string name="label_switch_time_input">Switch time input mode</string>
 </resources>

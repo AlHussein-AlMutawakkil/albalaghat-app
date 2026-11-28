@@ -33,12 +33,15 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Map
@@ -68,6 +71,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,14 +80,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,6 +104,7 @@ import com.example.balaghat_app.domain.model.AttachmentKind
 import com.example.balaghat_app.domain.model.ReportAttachment
 import com.example.balaghat_app.domain.model.ReportLimits
 import com.example.balaghat_app.domain.model.ReportLocation
+import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.components.OneUiDatePickerSheet
@@ -125,12 +134,31 @@ fun ReportEditorScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val types by viewModel.types.collectAsStateWithLifecycle()
+    val sources by viewModel.sources.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val view = LocalView.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val descriptionFocusRequester = remember { FocusRequester() }
+
+    var descriptionField by remember {
+        mutableStateOf(
+            TextFieldValue(
+                text = uiState.description,
+                selection = TextRange(uiState.description.length)
+            )
+        )
+    }
+    LaunchedEffect(uiState.description) {
+        if (descriptionField.text != uiState.description) {
+            descriptionField = TextFieldValue(
+                text = uiState.description,
+                selection = TextRange(uiState.description.length)
+            )
+        }
+    }
 
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -139,6 +167,8 @@ fun ReportEditorScreen(
     var showTimePicker by remember { mutableStateOf(false) }
     var showTypeSheet by remember { mutableStateOf(false) }
     var showNewTypeDialog by remember { mutableStateOf(false) }
+    var showSourceSheet by remember { mutableStateOf(false) }
+    var showNewSourceDialog by remember { mutableStateOf(false) }
     var showAttachmentSheet by remember { mutableStateOf(false) }
     var showLocationSheet by remember { mutableStateOf(false) }
     var showMapPicker by remember { mutableStateOf(false) }
@@ -148,6 +178,7 @@ fun ReportEditorScreen(
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
 
     val typeNameRequiredMsg = stringResource(R.string.error_type_name_required)
+    val sourceNameRequiredMsg = stringResource(R.string.error_source_name_required)
     val cameraDeniedMsg = stringResource(R.string.error_camera_denied)
     val locationDeniedMsg = stringResource(R.string.error_location_denied)
     val locationUnavailableMsg = stringResource(R.string.error_location_unavailable)
@@ -255,65 +286,94 @@ fun ReportEditorScreen(
 
     val selectedTypeName = types.firstOrNull { it.id == uiState.selectedTypeId }?.name
         ?: stringResource(R.string.default_type_general)
+    val selectedSourceName = sources.firstOrNull { it.id == uiState.selectedSourceId }?.name
+        ?: stringResource(R.string.label_choose_source)
 
     Scaffold(
         containerColor = BalaghatTheme.colors.card,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(BalaghatTheme.colors.card)
-                    .imePadding()
                     .navigationBarsPadding()
+                    .imePadding()
             ) {
                 HorizontalDivider(thickness = 0.6.dp, color = BalaghatTheme.colors.divider)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = {
-                                if (uiState.attachments.size >= ReportLimits.MAX_ATTACHMENTS_PER_REPORT) {
-                                    scope.launch { snackbarHostState.showSnackbar(attachmentLimitMsg) }
-                                } else {
-                                    showAttachmentSheet = true
-                                }
+                    IconButton(
+                        onClick = {
+                            if (uiState.attachments.size >= ReportLimits.MAX_ATTACHMENTS_PER_REPORT) {
+                                scope.launch { snackbarHostState.showSnackbar(attachmentLimitMsg) }
+                            } else {
+                                showAttachmentSheet = true
                             }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.PhotoCamera,
-                                contentDescription = stringResource(R.string.label_attachment),
-                                tint = BalaghatTheme.colors.primaryText
-                            )
                         }
-                        IconButton(
-                            onClick = {
-                                if (uiState.locations.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) {
-                                    scope.launch { snackbarHostState.showSnackbar(locationLimitMsg) }
-                                } else {
-                                    showLocationSheet = true
-                                }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.PhotoCamera,
+                            contentDescription = stringResource(R.string.label_attachment),
+                            tint = BalaghatTheme.colors.primaryText
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            if (uiState.locations.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) {
+                                scope.launch { snackbarHostState.showSnackbar(locationLimitMsg) }
+                            } else {
+                                showLocationSheet = true
                             }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.LocationOn,
-                                contentDescription = stringResource(R.string.label_location),
-                                tint = BalaghatTheme.colors.primaryText
-                            )
                         }
-                        IconButton(onClick = { showTimePicker = true }) {
-                            Icon(
-                                imageVector = Icons.Outlined.Schedule,
-                                contentDescription = stringResource(R.string.label_time),
-                                tint = BalaghatTheme.colors.primaryText
-                            )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.LocationOn,
+                            contentDescription = stringResource(R.string.label_location),
+                            tint = BalaghatTheme.colors.primaryText
+                        )
+                    }
+                    IconButton(onClick = { showTimePicker = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Schedule,
+                            contentDescription = stringResource(R.string.label_time),
+                            tint = BalaghatTheme.colors.primaryText
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            val updated = ListFormattingUtils.toggleBulletList(descriptionField)
+                            descriptionField = updated
+                            viewModel.updateDescription(updated.text)
+                            runCatching { descriptionFocusRequester.requestFocus() }
                         }
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.FormatListBulleted,
+                            contentDescription = stringResource(R.string.label_bullet_list),
+                            tint = BalaghatTheme.colors.primaryText
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            val updated = ListFormattingUtils.toggleNumberedList(descriptionField)
+                            descriptionField = updated
+                            viewModel.updateDescription(updated.text)
+                            runCatching { descriptionFocusRequester.requestFocus() }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.FormatListNumbered,
+                            contentDescription = stringResource(R.string.label_numbered_list),
+                            tint = BalaghatTheme.colors.primaryText
+                        )
                     }
                 }
             }
@@ -342,10 +402,6 @@ fun ReportEditorScreen(
                 onBackClick = attemptClose,
                 titleContent = {
                     Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { showDatePicker = true }
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -353,13 +409,21 @@ fun ReportEditorScreen(
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = BalaghatTheme.colors.primaryText
+                            color = BalaghatTheme.colors.primaryText,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showDatePicker = true }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = DateTimeUtils.formatTime(uiState.selectedTime),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = BalaghatTheme.colors.secondaryText
+                            color = BalaghatTheme.colors.secondaryText,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showTimePicker = true }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
                         )
                     }
                 },
@@ -471,37 +535,83 @@ fun ReportEditorScreen(
                 HorizontalDivider(thickness = 0.8.dp, color = BalaghatTheme.colors.divider)
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Surface(
-                    shape = CircleShape,
-                    color = BalaghatTheme.colors.tabContainer,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable { showTypeSheet = true }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        shape = CircleShape,
+                        color = BalaghatTheme.colors.tabContainer,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { showTypeSheet = true }
                     ) {
-                        Text(
-                            text = selectedTypeName,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = BalaghatTheme.colors.primaryText
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Outlined.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = BalaghatTheme.colors.primaryText,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = selectedTypeName,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = BalaghatTheme.colors.primaryText
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Outlined.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = BalaghatTheme.colors.primaryText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = BalaghatTheme.colors.tabContainer,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { showSourceSheet = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = selectedSourceName,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (uiState.selectedSourceId != null) {
+                                    BalaghatTheme.colors.primaryText
+                                } else {
+                                    BalaghatTheme.colors.secondaryText
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Outlined.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = if (uiState.selectedSourceId != null) {
+                                    BalaghatTheme.colors.primaryText
+                                } else {
+                                    BalaghatTheme.colors.secondaryText
+                                },
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))
 
                 BasicTextField(
-                    value = uiState.description,
-                    onValueChange = viewModel::updateDescription,
+                    value = descriptionField,
+                    onValueChange = { incoming ->
+                        val formatted = ListFormattingUtils.handleTextChangeWithAutoList(
+                            previous = descriptionField,
+                            incoming = incoming
+                        )
+                        descriptionField = formatted
+                        viewModel.updateDescription(formatted.text)
+                    },
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         lineHeight = 26.sp,
                         color = BalaghatTheme.colors.primaryText
@@ -512,10 +622,11 @@ fun ReportEditorScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 180.dp),
+                        .heightIn(min = 180.dp)
+                        .focusRequester(descriptionFocusRequester),
                     decorationBox = { innerTextField ->
                         Box(modifier = Modifier.fillMaxWidth()) {
-                            if (uiState.description.isEmpty()) {
+                            if (descriptionField.text.isEmpty()) {
                                 Text(
                                     text = stringResource(R.string.hint_report_description),
                                     style = MaterialTheme.typography.bodyLarge,
@@ -613,7 +724,9 @@ fun ReportEditorScreen(
     }
 
     if (showNewTypeDialog) {
-        NewTypeDialog(
+        NewCategoryDialog(
+            title = stringResource(R.string.label_new_type),
+            placeholder = stringResource(R.string.hint_new_type_name),
             onConfirm = { name ->
                 viewModel.createNewTypeAndSelect(
                     name = name,
@@ -622,6 +735,37 @@ fun ReportEditorScreen(
                 showNewTypeDialog = false
             },
             onDismiss = { showNewTypeDialog = false }
+        )
+    }
+
+    if (showSourceSheet) {
+        SourcePickerSheet(
+            sources = sources,
+            selectedSourceId = uiState.selectedSourceId,
+            onSelectSource = { sourceId ->
+                viewModel.selectSource(sourceId)
+                showSourceSheet = false
+            },
+            onRequestNewSource = {
+                showSourceSheet = false
+                showNewSourceDialog = true
+            },
+            onDismiss = { showSourceSheet = false }
+        )
+    }
+
+    if (showNewSourceDialog) {
+        NewCategoryDialog(
+            title = stringResource(R.string.label_new_source),
+            placeholder = stringResource(R.string.hint_new_source_name),
+            onConfirm = { name ->
+                viewModel.createNewSourceAndSelect(
+                    name = name,
+                    onError = { scope.launch { snackbarHostState.showSnackbar(sourceNameRequiredMsg) } }
+                )
+                showNewSourceDialog = false
+            },
+            onDismiss = { showNewSourceDialog = false }
         )
     }
 
@@ -1081,8 +1225,66 @@ private fun TypePickerSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NewTypeDialog(
+private fun SourcePickerSheet(
+    sources: List<ReportSource>,
+    selectedSourceId: Long?,
+    onSelectSource: (Long?) -> Unit,
+    onRequestNewSource: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(
+            topStart = BalaghatDimens.BottomSheetCornerRadius,
+            topEnd = BalaghatDimens.BottomSheetCornerRadius
+        ),
+        containerColor = BalaghatTheme.colors.card
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 24.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.label_choose_source),
+                style = MaterialTheme.typography.titleMedium,
+                color = BalaghatTheme.colors.primaryText,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+            )
+            OneUiSelectionRow(
+                title = stringResource(R.string.label_no_source),
+                selected = selectedSourceId == null,
+                onClick = { onSelectSource(null) }
+            )
+            sources.forEach { source ->
+                OneUiDivider()
+                OneUiSelectionRow(
+                    title = source.name,
+                    selected = source.id == selectedSourceId,
+                    onClick = { onSelectSource(source.id) }
+                )
+            }
+            OneUiDivider()
+            OneUiListRow(
+                title = stringResource(R.string.label_new_source),
+                titleColor = BalaghatTheme.colors.accent,
+                leadingIcon = Icons.Outlined.Add,
+                leadingIconTint = BalaghatTheme.colors.accent,
+                showChevron = false,
+                onClick = onRequestNewSource
+            )
+        }
+    }
+}
+
+@Composable
+private fun NewCategoryDialog(
+    title: String,
+    placeholder: String,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1092,7 +1294,7 @@ private fun NewTypeDialog(
         containerColor = BalaghatTheme.colors.card,
         title = {
             Text(
-                text = stringResource(R.string.label_new_type),
+                text = title,
                 color = BalaghatTheme.colors.primaryText
             )
         },
@@ -1103,7 +1305,7 @@ private fun NewTypeDialog(
                 singleLine = true,
                 placeholder = {
                     Text(
-                        text = stringResource(R.string.hint_new_type_name),
+                        text = placeholder,
                         color = BalaghatTheme.colors.secondaryText
                     )
                 },

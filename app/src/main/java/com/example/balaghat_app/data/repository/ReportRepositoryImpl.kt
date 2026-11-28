@@ -49,6 +49,7 @@ class ReportRepositoryImpl @Inject constructor(
             dayStart = dayStartMillis,
             dayEnd = dayEndMillis,
             typeId = filter.typeId,
+            sourceId = filter.sourceId,
             query = filter.query.trim(),
             onlyWithoutLocation = filter.onlyWithoutLocation
         ).map { list -> list.map { it.toDomain() } }
@@ -58,6 +59,7 @@ class ReportRepositoryImpl @Inject constructor(
             startMillis = filter.startDateMillis,
             endMillis = filter.endDateMillis,
             typeId = filter.typeId,
+            sourceId = filter.sourceId,
             query = filter.query.trim(),
             onlyWithoutLocation = filter.onlyWithoutLocation
         ).map { list -> list.map { it.toDomain() } }
@@ -74,6 +76,7 @@ class ReportRepositoryImpl @Inject constructor(
                 startMillis = filter.startDateMillis,
                 endMillis = filter.endDateMillis,
                 typeId = filter.typeId,
+                sourceId = filter.sourceId,
                 query = filter.query.trim(),
                 onlyWithoutLocation = filter.onlyWithoutLocation
             )
@@ -88,6 +91,7 @@ class ReportRepositoryImpl @Inject constructor(
             rangeStart = rangeStartMillis,
             rangeEnd = rangeEndMillis,
             typeId = filter.typeId,
+            sourceId = filter.sourceId,
             query = filter.query.trim(),
             onlyWithoutLocation = filter.onlyWithoutLocation
         ).map { reports ->

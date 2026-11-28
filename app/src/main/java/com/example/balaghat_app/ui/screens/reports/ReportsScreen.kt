@@ -55,6 +55,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import com.example.balaghat_app.R
 import com.example.balaghat_app.data.export.ExportFormat
 import com.example.balaghat_app.domain.model.ReportFilter
+import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.components.OneUiCapsuleTabs
@@ -87,6 +88,7 @@ fun ReportsScreen(
     val reportsWithoutLocationCount by viewModel.reportsWithoutLocationCount.collectAsStateWithLifecycle()
     val dayCounts by viewModel.dayCounts.collectAsStateWithLifecycle()
     val types by viewModel.types.collectAsStateWithLifecycle()
+    val sources by viewModel.sources.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
 
@@ -107,10 +109,11 @@ fun ReportsScreen(
     val exportEmptyMsg = stringResource(R.string.export_empty)
     val withoutLocationLabel = stringResource(R.string.label_without_location_only)
 
-    val filterSummary = remember(filter, types, withoutLocationLabel) {
+    val filterSummary = remember(filter, types, sources, withoutLocationLabel) {
         buildFilterSummary(
             filter = filter,
             types = types,
+            sources = sources,
             withoutLocationLabel = withoutLocationLabel
         )
     }
@@ -221,6 +224,7 @@ fun ReportsScreen(
                 ActiveFilterBar(
                     filter = filter,
                     types = types,
+                    sources = sources,
                     onClearFilter = viewModel::clearFilter,
                     onOpenFilter = { showSearchFilterSheet = true }
                 )
@@ -233,6 +237,7 @@ fun ReportsScreen(
                     0 -> {
                         ReportsListsTab(
                             selectedDate = selectedDate,
+                            dayReports = dayReports,
                             pagedGroupedReports = pagedGroupedReports,
                             filter = filter,
                             dayCounts = dayCounts,
@@ -284,6 +289,7 @@ fun ReportsScreen(
         ReportsSearchFilterSheet(
             currentFilter = filter,
             types = types,
+            sources = sources,
             weekStartDay = preferences.weekStartDay,
             locale = locale,
             onApply = viewModel::updateFilter,
@@ -368,6 +374,7 @@ private fun ExportFormatSheet(
 private fun buildFilterSummary(
     filter: ReportFilter,
     types: List<ReportType>,
+    sources: List<ReportSource>,
     withoutLocationLabel: String
 ): String? {
     if (!filter.isActive) return null
@@ -375,6 +382,9 @@ private fun buildFilterSummary(
         if (filter.query.isNotBlank()) add("\"${filter.query.trim()}\"")
         filter.typeId?.let { id ->
             types.firstOrNull { it.id == id }?.let { add(it.name) }
+        }
+        filter.sourceId?.let { id ->
+            sources.firstOrNull { it.id == id }?.let { add(it.name) }
         }
         if (filter.startDateMillis != null || filter.endDateMillis != null) {
             val from = filter.startDateMillis?.let { DateTimeUtils.formatDate(it) } ?: "..."
@@ -390,6 +400,7 @@ private fun buildFilterSummary(
 private fun ActiveFilterBar(
     filter: ReportFilter,
     types: List<ReportType>,
+    sources: List<ReportSource>,
     onClearFilter: () -> Unit,
     onOpenFilter: () -> Unit
 ) {
@@ -435,6 +446,11 @@ private fun ActiveFilterBar(
                 ActiveFilterTag(text = type.name, onClick = onOpenFilter)
             }
         }
+        filter.sourceId?.let { id ->
+            sources.firstOrNull { it.id == id }?.let { source ->
+                ActiveFilterTag(text = source.name, onClick = onOpenFilter)
+            }
+        }
         if (filter.startDateMillis != null || filter.endDateMillis != null) {
             val from = filter.startDateMillis?.let { DateTimeUtils.formatDate(it) } ?: "..."
             val to = filter.endDateMillis?.let { DateTimeUtils.formatDate(it) } ?: "..."
@@ -446,7 +462,7 @@ private fun ActiveFilterBar(
                 onClick = onOpenFilter
             )
         }
-        if (filter.showAllDates && !filter.onlyWithoutLocation && filter.query.isBlank() && filter.typeId == null && filter.startDateMillis == null) {
+        if (filter.showAllDates && !filter.onlyWithoutLocation && filter.query.isBlank() && filter.typeId == null && filter.sourceId == null && filter.startDateMillis == null) {
             ActiveFilterTag(
                 text = stringResource(R.string.label_all_reports),
                 onClick = onOpenFilter

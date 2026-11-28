@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -105,10 +106,62 @@ fun ReportDetailScreen(
                 .fillMaxSize()
                 .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
+            val currentDetails = (uiState as? ReportDetailUiState.Content)?.details
+            val currentImagePaths = remember(currentDetails) {
+                currentDetails?.attachments
+                    ?.filter { it.kind == AttachmentKind.IMAGE }
+                    ?.map { it.filePath }
+                    .orEmpty()
+            }
+
             OneUiTopBar(
                 title = stringResource(R.string.title_report_details),
                 showBack = true,
-                onBackClick = onBack
+                onBackClick = onBack,
+                actions = {
+                    if (currentDetails != null) {
+                        IconButton(onClick = { onEdit(currentDetails.report.id) }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = stringResource(R.string.action_edit),
+                                tint = BalaghatTheme.colors.primaryText,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                val imageUris = currentImagePaths.mapNotNull { path ->
+                                    viewModel.createContentUri(path)
+                                }
+                                val shareIntent = buildShareReportIntent(
+                                    currentDetails,
+                                    imageUris,
+                                    untitledLabel
+                                )
+                                runCatching {
+                                    context.startActivity(
+                                        Intent.createChooser(shareIntent, shareTitle)
+                                    )
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Share,
+                                contentDescription = stringResource(R.string.action_share),
+                                tint = BalaghatTheme.colors.primaryText,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        IconButton(onClick = { showDeleteDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = stringResource(R.string.action_delete),
+                                tint = BalaghatTheme.colors.primaryText,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
             )
 
             when (val state = uiState) {
@@ -155,16 +208,34 @@ fun ReportDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = BalaghatTheme.colors.tabContainer
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = details.type.name,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = BalaghatTheme.colors.primaryText,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                                        )
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = BalaghatTheme.colors.tabContainer
+                                        ) {
+                                            Text(
+                                                text = details.type.name,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = BalaghatTheme.colors.primaryText,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                        details.source?.let { src ->
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = BalaghatTheme.colors.tabContainer
+                                            ) {
+                                                Text(
+                                                    text = src.name,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = BalaghatTheme.colors.secondaryText,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                     Text(
                                         text = "${DateTimeUtils.formatDate(details.report.reportDate)} · ${DateTimeUtils.formatTime(details.report.reportDate)}",
@@ -336,46 +407,6 @@ fun ReportDetailScreen(
                                 }
                             }
                         }
-
-                        // Actions card: Edit · Share · Delete
-                        OneUiCard(contentPaddingVertical = 6.dp) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly
-                            ) {
-                                DetailActionButton(
-                                    icon = Icons.Outlined.Edit,
-                                    label = stringResource(R.string.action_edit),
-                                    onClick = { onEdit(details.report.id) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                DetailActionButton(
-                                    icon = Icons.Outlined.Share,
-                                    label = stringResource(R.string.action_share),
-                                    onClick = {
-                                        val imageUris = imagePaths.mapNotNull { path ->
-                                            viewModel.createContentUri(path)
-                                        }
-                                        val shareIntent = buildShareReportIntent(details, imageUris, untitledLabel)
-                                        context.startActivity(
-                                            Intent.createChooser(
-                                                shareIntent,
-                                                shareTitle
-                                            )
-                                        )
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                DetailActionButton(
-                                    icon = Icons.Outlined.DeleteOutline,
-                                    label = stringResource(R.string.action_delete),
-                                    onClick = { showDeleteDialog = true },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
                     }
 
                     if (galleryStartIndex != null) {
@@ -442,32 +473,6 @@ fun ReportDetailScreen(
     }
 }
 
-@Composable
-private fun DetailActionButton(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    TextButton(
-        onClick = onClick,
-        modifier = modifier
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = BalaghatTheme.colors.primaryText,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-            color = BalaghatTheme.colors.primaryText
-        )
-    }
-}
-
 private fun buildShareReportIntent(
     details: ReportWithDetails,
     imageUris: List<Uri>,
@@ -476,7 +481,8 @@ private fun buildShareReportIntent(
     val displayTitle = details.report.displayTitle(untitledFallback)
     val text = buildString {
         appendLine(displayTitle)
-        appendLine("${details.type.name} · ${DateTimeUtils.formatDate(details.report.reportDate)} ${DateTimeUtils.formatTime(details.report.reportDate)}")
+        val sourcePart = details.source?.let { " · ${it.name}" }.orEmpty()
+        appendLine("${details.type.name}$sourcePart · ${DateTimeUtils.formatDate(details.report.reportDate)} ${DateTimeUtils.formatTime(details.report.reportDate)}")
         if (details.locations.isNotEmpty()) {
             val locText = details.locations.joinToString(" | ") { loc ->
                 loc.name?.takeIf { it.isNotBlank() }

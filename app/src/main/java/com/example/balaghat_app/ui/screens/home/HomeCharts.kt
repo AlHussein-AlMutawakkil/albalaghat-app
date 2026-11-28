@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.balaghat_app.R
 import com.example.balaghat_app.domain.model.PeriodBarPoint
+import com.example.balaghat_app.domain.model.SourceCount
 import com.example.balaghat_app.domain.model.TypeCount
 import com.example.balaghat_app.ui.components.OneUiCard
 import com.example.balaghat_app.ui.components.OneUiEmptyState
@@ -312,6 +313,98 @@ fun TrendBarChartCard(
                                 maxLines = 1,
                                 overflow = TextOverflow.Clip
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SourceBreakdownCard(
+    breakdown: List<SourceCount>,
+    onSourceClick: (Long?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val total = remember(breakdown) { breakdown.sumOf { it.count } }
+    val noSourceLabel = stringResource(R.string.label_no_source)
+
+    OneUiCard(modifier = modifier, contentPaddingVertical = 16.dp) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.stat_by_source),
+                style = MaterialTheme.typography.titleMedium,
+                color = BalaghatTheme.colors.primaryText
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            if (breakdown.isEmpty() || total == 0) {
+                OneUiEmptyState(
+                    icon = Icons.Outlined.PieChart,
+                    message = stringResource(R.string.stat_empty_charts)
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    breakdown.forEachIndexed { index, item ->
+                        val ratio = item.count.toFloat() / total.toFloat()
+                        val pct = (ratio * 100f).toInt()
+                        val label = item.source?.name ?: noSourceLabel
+                        val barColor = if (BalaghatTheme.colors.isDark) {
+                            BalaghatTheme.colors.accent
+                        } else {
+                            ChartSeriesPalette[index % ChartSeriesPalette.size]
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(enabled = item.source != null) {
+                                    onSourceClick(item.source?.id)
+                                }
+                                .padding(vertical = 3.dp, horizontal = 4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = BalaghatTheme.colors.primaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "${item.count} ($pct%)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = BalaghatTheme.colors.secondaryText
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(5.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(CircleShape)
+                                    .background(BalaghatTheme.colors.tabContainer)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(ratio.coerceIn(0.03f, 1f))
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(barColor)
+                                )
+                            }
                         }
                     }
                 }

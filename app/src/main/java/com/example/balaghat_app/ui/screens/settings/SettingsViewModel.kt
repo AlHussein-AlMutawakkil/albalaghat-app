@@ -8,12 +8,15 @@ import com.example.balaghat_app.domain.model.AppLanguage
 import com.example.balaghat_app.domain.model.AppLockMode
 import com.example.balaghat_app.domain.model.AppPreferences
 import com.example.balaghat_app.domain.model.AutoLockTimeout
+import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.model.ReportWithDetails
 import com.example.balaghat_app.domain.model.ThemeMode
+import com.example.balaghat_app.domain.repository.DeleteSourceResult
 import com.example.balaghat_app.domain.repository.DeleteTypeResult
 import com.example.balaghat_app.domain.repository.PreferencesRepository
 import com.example.balaghat_app.domain.repository.ReportRepository
+import com.example.balaghat_app.domain.repository.SourceRepository
 import com.example.balaghat_app.domain.repository.TypeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,10 +34,16 @@ data class TypeWithUsage(
     val reportCount: Int
 )
 
+data class SourceWithUsage(
+    val source: ReportSource,
+    val reportCount: Int
+)
+
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     private val typeRepository: TypeRepository,
+    private val sourceRepository: SourceRepository,
     private val reportRepository: ReportRepository,
     private val backupManager: BackupManager
 ) : ViewModel() {
@@ -55,6 +64,23 @@ class SettingsViewModel @Inject constructor(
             TypeWithUsage(
                 type = type,
                 reportCount = countsByType[type.id] ?: 0
+            )
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = emptyList()
+    )
+
+    val sourcesWithUsage: StateFlow<List<SourceWithUsage>> = combine(
+        sourceRepository.observeSources(),
+        reportRepository.observeAllReports()
+    ) { sources, reports ->
+        val countsBySource = reports.mapNotNull { it.report.sourceId }.groupingBy { it }.eachCount()
+        sources.map { source ->
+            SourceWithUsage(
+                source = source,
+                reportCount = countsBySource[source.id] ?: 0
             )
         }
     }.stateIn(
@@ -153,6 +179,44 @@ class SettingsViewModel @Inject constructor(
     fun reassignAndDeleteType(oldTypeId: Long, targetTypeId: Long, onDone: () -> Unit) {
         viewModelScope.launch {
             typeRepository.reassignAndDeleteType(oldTypeId, targetTypeId)
+            onDone()
+        }
+    }
+
+    fun createSource(name: String, color: Long?, onDone: () -> Unit) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch {
+            sourceRepository.createSource(trimmed, color)
+            onDone()
+        }
+    }
+
+    fun updateSource(source: ReportSource, onDone: () -> Unit) {
+        val trimmed = source.name.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch {
+            sourceRepository.updateSource(source.copy(name = trimmed))
+            onDone()
+        }
+    }
+
+    fun attemptDeleteSource(
+        source: ReportSource,
+        onDeleted: () -> Unit,
+        onInUse: (Int) -> Unit
+    ) {
+        viewModelScope.launch {
+            when (val result = sourceRepository.deleteSource(source.id)) {
+                DeleteSourceResult.Deleted -> onDeleted()
+                is DeleteSourceResult.InUse -> onInUse(result.reportCount)
+            }
+        }
+    }
+
+    fun reassignAndDeleteSource(oldSourceId: Long, targetSourceId: Long?, onDone: () -> Unit) {
+        viewModelScope.launch {
+            sourceRepository.reassignAndDeleteSource(oldSourceId, targetSourceId)
             onDone()
         }
     }

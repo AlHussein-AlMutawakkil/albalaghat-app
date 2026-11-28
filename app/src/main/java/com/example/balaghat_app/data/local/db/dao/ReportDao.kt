@@ -28,6 +28,7 @@ interface ReportDao {
         WHERE deletedAt IS NULL
           AND reportDate >= :dayStart AND reportDate <= :dayEnd
           AND (:typeId IS NULL OR typeId = :typeId)
+          AND (:sourceId IS NULL OR sourceId = :sourceId)
           AND (:query = '' OR INSTR(LOWER(title), LOWER(:query)) > 0 OR INSTR(LOWER(description), LOWER(:query)) > 0)
           AND (:onlyWithoutLocation = 0 OR id NOT IN (SELECT DISTINCT reportId FROM locations))
         ORDER BY reportDate DESC, id DESC
@@ -37,6 +38,7 @@ interface ReportDao {
         dayStart: Long,
         dayEnd: Long,
         typeId: Long?,
+        sourceId: Long?,
         query: String,
         onlyWithoutLocation: Boolean
     ): Flow<List<ReportWithRelations>>
@@ -49,6 +51,7 @@ interface ReportDao {
           AND (:startMillis IS NULL OR reportDate >= :startMillis)
           AND (:endMillis IS NULL OR reportDate <= :endMillis)
           AND (:typeId IS NULL OR typeId = :typeId)
+          AND (:sourceId IS NULL OR sourceId = :sourceId)
           AND (:query = '' OR INSTR(LOWER(title), LOWER(:query)) > 0 OR INSTR(LOWER(description), LOWER(:query)) > 0)
           AND (:onlyWithoutLocation = 0 OR id NOT IN (SELECT DISTINCT reportId FROM locations))
         ORDER BY reportDate DESC, id DESC
@@ -58,6 +61,7 @@ interface ReportDao {
         startMillis: Long?,
         endMillis: Long?,
         typeId: Long?,
+        sourceId: Long?,
         query: String,
         onlyWithoutLocation: Boolean
     ): Flow<List<ReportWithRelations>>
@@ -70,6 +74,7 @@ interface ReportDao {
           AND (:startMillis IS NULL OR reportDate >= :startMillis)
           AND (:endMillis IS NULL OR reportDate <= :endMillis)
           AND (:typeId IS NULL OR typeId = :typeId)
+          AND (:sourceId IS NULL OR sourceId = :sourceId)
           AND (:query = '' OR INSTR(LOWER(title), LOWER(:query)) > 0 OR INSTR(LOWER(description), LOWER(:query)) > 0)
           AND (:onlyWithoutLocation = 0 OR id NOT IN (SELECT DISTINCT reportId FROM locations))
         ORDER BY reportDate DESC, id DESC
@@ -79,6 +84,7 @@ interface ReportDao {
         startMillis: Long?,
         endMillis: Long?,
         typeId: Long?,
+        sourceId: Long?,
         query: String,
         onlyWithoutLocation: Boolean
     ): PagingSource<Int, ReportWithRelations>
@@ -89,6 +95,7 @@ interface ReportDao {
         WHERE deletedAt IS NULL
           AND reportDate >= :rangeStart AND reportDate <= :rangeEnd
           AND (:typeId IS NULL OR typeId = :typeId)
+          AND (:sourceId IS NULL OR sourceId = :sourceId)
           AND (:query = '' OR INSTR(LOWER(title), LOWER(:query)) > 0 OR INSTR(LOWER(description), LOWER(:query)) > 0)
           AND (:onlyWithoutLocation = 0 OR id NOT IN (SELECT DISTINCT reportId FROM locations))
         ORDER BY reportDate ASC
@@ -98,6 +105,7 @@ interface ReportDao {
         rangeStart: Long,
         rangeEnd: Long,
         typeId: Long?,
+        sourceId: Long?,
         query: String,
         onlyWithoutLocation: Boolean
     ): Flow<List<ReportEntity>>
@@ -144,6 +152,9 @@ interface ReportDao {
 
     @Query("UPDATE reports SET typeId = :targetTypeId WHERE typeId = :oldTypeId")
     suspend fun reassignType(oldTypeId: Long, targetTypeId: Long)
+
+    @Query("UPDATE reports SET sourceId = :targetSourceId WHERE sourceId = :oldSourceId")
+    suspend fun reassignSource(oldSourceId: Long, targetSourceId: Long?)
 
     @Query("DELETE FROM reports")
     suspend fun deleteAll()

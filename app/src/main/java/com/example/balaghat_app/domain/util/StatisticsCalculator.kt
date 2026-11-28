@@ -1,8 +1,10 @@
 package com.example.balaghat_app.domain.util
 
 import com.example.balaghat_app.domain.model.PeriodBarPoint
+import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.model.ReportWithDetails
+import com.example.balaghat_app.domain.model.SourceCount
 import com.example.balaghat_app.domain.model.StatisticsData
 import com.example.balaghat_app.domain.model.StatsPeriod
 import com.example.balaghat_app.domain.model.TypeCount
@@ -70,6 +72,7 @@ object StatisticsCalculator {
     fun calculate(
         allReports: List<ReportWithDetails>,
         types: List<ReportType>,
+        sources: List<ReportSource> = emptyList(),
         period: StatsPeriod,
         customStart: LocalDate?,
         customEnd: LocalDate?,
@@ -106,6 +109,20 @@ object StatisticsCalculator {
                 resolvedType?.let { TypeCount(type = it, count = count) }
             }
 
+        val sourceById = sources.associateBy { it.id }
+        val countsBySourceId = periodReports.groupingBy { it.report.sourceId }.eachCount()
+        val sourceBreakdown = countsBySourceId.entries
+            .sortedWith(
+                compareByDescending<Map.Entry<Long?, Int>> { it.value }
+                    .thenBy { it.key == null }
+            )
+            .map { (sourceId, count) ->
+                val resolvedSource = sourceId?.let { id ->
+                    sourceById[id] ?: periodReports.firstOrNull { it.source?.id == id }?.source
+                }
+                SourceCount(source = resolvedSource, count = count)
+            }
+
         val trendPoints = buildTrendPoints(
             periodReports = periodReports,
             period = period,
@@ -126,6 +143,7 @@ object StatisticsCalculator {
             monthReports = monthReports,
             reportsWithoutLocation = reportsWithoutLocation,
             typeBreakdown = typeBreakdown,
+            sourceBreakdown = sourceBreakdown,
             trendPoints = trendPoints,
             recentReports = recentReports
         )

@@ -193,4 +193,21 @@
     <string name="export_success">تم تصدير %d بلاغ بنجاح</string>
     <string name="export_error">تعذّر إتمام عملية التصدير</string>
     <string name="export_empty">لا توجد بلاغات مطابقة لتصديرها</string>
+    <string name="settings_sources">المصادر</string>
+    <string name="settings_sources_add">إضافة مصدر</string>
+    <string name="settings_sources_edit">تعديل المصدر</string>
+    <string name="settings_sources_empty">لا توجد مصادر مضافة بعد</string>
+    <string name="settings_sources_delete_title">حذف المصدر؟</string>
+    <string name="settings_sources_delete_empty">هل تريد حذف المصدر «%s»؟</string>
+    <string name="settings_sources_reassign_message">يوجد %d بلاغات مرتبطة بهذا المصدر. اختر مصدراً آخر لنقلها إليه أو اختر بدون مصدر:</string>
+    <string name="hint_new_source_name">اسم المصدر الجديد</string>
+    <string name="label_choose_source">المصدر</string>
+    <string name="label_new_source">مصدر جديد</string>
+    <string name="label_no_source">بدون مصدر</string>
+    <string name="label_filter_by_source">المصدر</string>
+    <string name="stat_by_source">البلاغات حسب المصدر</string>
+    <string name="error_source_name_required">يرجى إدخال اسم المصدر</string>
+    <string name="label_bullet_list">قائمة نقطية</string>
+    <string name="label_numbered_list">قائمة مرقّمة</string>
+    <string name="label_switch_time_input">تبديل وضع إدخال الوقت</string>
 </resources>

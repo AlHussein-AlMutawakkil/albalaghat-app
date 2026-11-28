@@ -202,6 +202,25 @@ fun HomeScreen(
                     )
                 }
 
+                // Breakdown by source
+                item {
+                    SourceBreakdownCard(
+                        breakdown = uiState.statistics.sourceBreakdown,
+                        onSourceClick = { sourceId ->
+                            if (sourceId != null) {
+                                val (start, end) = uiState.periodRangeMillis
+                                onOpenReportsWithFilter(
+                                    ReportFilter(
+                                        sourceId = sourceId,
+                                        startDateMillis = start,
+                                        endDateMillis = end
+                                    )
+                                )
+                            }
+                        }
+                    )
+                }
+
                 // Bar chart by day/week/month
                 item {
                     TrendBarChartCard(

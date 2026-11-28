@@ -2,6 +2,7 @@ package com.example.balaghat_app
 
 import com.example.balaghat_app.domain.model.Report
 import com.example.balaghat_app.domain.model.ReportLocation
+import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.model.ReportWithDetails
 import com.example.balaghat_app.domain.model.StatsPeriod
@@ -23,16 +24,19 @@ class StatisticsCalculatorTest {
         val today = LocalDate.of(2026, 11, 27)
         val typeGeneral = ReportType(id = 1L, name = "عام")
         val typeMaint = ReportType(id = 2L, name = "صيانة")
+        val sourceField = ReportSource(id = 1L, name = "ميداني")
 
         val reportWithThreeLocations = ReportWithDetails(
             report = Report(
                 id = 1L,
                 typeId = 1L,
+                sourceId = 1L,
                 title = "Report 1",
                 description = "",
                 reportDate = DateTimeUtils.toEpochMillis(today, LocalTime.of(10, 0), zone)
             ),
             type = typeGeneral,
+            source = sourceField,
             locations = listOf(
                 ReportLocation(1L, 1L, 24.7, 46.6),
                 ReportLocation(2L, 1L, 24.8, 46.7),
@@ -57,6 +61,7 @@ class StatisticsCalculatorTest {
         val stats = StatisticsCalculator.calculate(
             allReports = listOf(reportWithThreeLocations, reportWithoutLocationLastMonth),
             types = listOf(typeGeneral, typeMaint),
+            sources = listOf(sourceField),
             period = StatsPeriod.MONTH,
             customStart = null,
             customEnd = null,
@@ -71,5 +76,7 @@ class StatisticsCalculatorTest {
         assertEquals(1, stats.reportsWithoutLocation)
         assertEquals(1, stats.typeBreakdown.size)
         assertEquals(1, stats.typeBreakdown.first().count)
+        assertEquals(1, stats.sourceBreakdown.size)
+        assertEquals("ميداني", stats.sourceBreakdown.first().source?.name)
     }
 }

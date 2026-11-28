@@ -8,9 +8,16 @@ data class BackupTypeRecord(
     val color: Long?
 )
 
+data class BackupSourceRecord(
+    val id: Long,
+    val name: String,
+    val color: Long?
+)
+
 data class BackupReportRecord(
     val id: Long,
     val typeId: Long,
+    val sourceId: Long? = null,
     val title: String,
     val description: String,
     val reportDate: Long,
@@ -33,8 +40,9 @@ data class BackupAttachmentRecord(
 )
 
 data class BackupPayload(
-    val version: Int = 1,
+    val version: Int = 2,
     val types: List<BackupTypeRecord>,
+    val sources: List<BackupSourceRecord> = emptyList(),
     val reports: List<BackupReportRecord>,
     val locations: List<BackupLocationRecord>,
     val attachments: List<BackupAttachmentRecord>
@@ -56,11 +64,20 @@ object BackupJsonCodec {
                 .append(",\"color\":").append(t.color?.toString() ?: "null")
                 .append('}')
         }
+        append("],\"sources\":[")
+        payload.sources.forEachIndexed { idx, s ->
+            if (idx > 0) append(',')
+            append("{\"id\":").append(s.id)
+                .append(",\"name\":").append(quote(s.name))
+                .append(",\"color\":").append(s.color?.toString() ?: "null")
+                .append('}')
+        }
         append("],\"reports\":[")
         payload.reports.forEachIndexed { idx, r ->
             if (idx > 0) append(',')
             append("{\"id\":").append(r.id)
                 .append(",\"typeId\":").append(r.typeId)
+                .append(",\"sourceId\":").append(r.sourceId?.toString() ?: "null")
                 .append(",\"title\":").append(quote(r.title))
                 .append(",\"description\":").append(quote(r.description))
                 .append(",\"reportDate\":").append(r.reportDate)
@@ -100,10 +117,18 @@ object BackupJsonCodec {
                 color = (obj["color"] as? Number)?.toLong()
             )
         }
+        val sourcesList = asObjectList(root["sources"]).map { obj ->
+            BackupSourceRecord(
+                id = (obj["id"] as Number).toLong(),
+                name = obj["name"] as String,
+                color = (obj["color"] as? Number)?.toLong()
+            )
+        }
         val reportsList = asObjectList(root["reports"]).map { obj ->
             BackupReportRecord(
                 id = (obj["id"] as Number).toLong(),
                 typeId = (obj["typeId"] as Number).toLong(),
+                sourceId = (obj["sourceId"] as? Number)?.toLong(),
                 title = obj["title"] as String,
                 description = obj["description"] as? String ?: "",
                 reportDate = (obj["reportDate"] as Number).toLong(),
@@ -132,6 +157,7 @@ object BackupJsonCodec {
         return BackupPayload(
             version = version,
             types = typesList,
+            sources = sourcesList,
             reports = reportsList,
             locations = locationsList,
             attachments = attachmentsList

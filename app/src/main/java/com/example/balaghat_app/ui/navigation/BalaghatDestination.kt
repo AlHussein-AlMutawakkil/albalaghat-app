@@ -7,6 +7,7 @@ object BalaghatRoutes {
     const val REPORT_EDITOR = "report_editor"
     const val REPORT_DETAIL = "report_detail"
     const val SETTINGS_TYPES = "settings_types"
+    const val SETTINGS_SOURCES = "settings_sources"
     const val SETTINGS_THEME = "settings_theme"
     const val SETTINGS_LANGUAGE = "settings_language"
     const val SETTINGS_WEEK_START = "settings_week_start"

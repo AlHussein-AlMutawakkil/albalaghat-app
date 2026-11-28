@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -43,6 +44,7 @@ import com.example.balaghat_app.ui.screens.settings.BackupRestoreScreen
 import com.example.balaghat_app.ui.screens.settings.LanguageSelectionScreen
 import com.example.balaghat_app.ui.screens.settings.PermissionsScreen
 import com.example.balaghat_app.ui.screens.settings.SettingsScreen
+import com.example.balaghat_app.ui.screens.settings.SourcesManagementScreen
 import com.example.balaghat_app.ui.screens.settings.ThemeSelectionScreen
 import com.example.balaghat_app.ui.screens.settings.TrashScreen
 import com.example.balaghat_app.ui.screens.settings.TypesManagementScreen
@@ -80,6 +82,7 @@ fun BalaghatAppRoot(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = BalaghatTheme.colors.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (showBottomBar) {
                 OneUiBottomBar(
@@ -167,6 +170,7 @@ fun BalaghatAppRoot(
                     SettingsScreen(
                         onBack = { navController.popBackStack() },
                         onOpenTypes = { navController.navigate(BalaghatRoutes.SETTINGS_TYPES) },
+                        onOpenSources = { navController.navigate(BalaghatRoutes.SETTINGS_SOURCES) },
                         onOpenWeekStart = { navController.navigate(BalaghatRoutes.SETTINGS_WEEK_START) },
                         onOpenBackup = { navController.navigate(BalaghatRoutes.SETTINGS_BACKUP) },
                         onOpenTrash = { navController.navigate(BalaghatRoutes.SETTINGS_TRASH) },
@@ -179,6 +183,9 @@ fun BalaghatAppRoot(
                 }
                 composable(BalaghatRoutes.SETTINGS_TYPES) {
                     TypesManagementScreen(onBack = { navController.popBackStack() })
+                }
+                composable(BalaghatRoutes.SETTINGS_SOURCES) {
+                    SourcesManagementScreen(onBack = { navController.popBackStack() })
                 }
                 composable(BalaghatRoutes.SETTINGS_WEEK_START) {
                     WeekStartSelectionScreen(onBack = { navController.popBackStack() })

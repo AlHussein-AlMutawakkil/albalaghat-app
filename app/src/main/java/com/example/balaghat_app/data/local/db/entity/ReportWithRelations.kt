@@ -12,6 +12,11 @@ data class ReportWithRelations(
     )
     val type: ReportTypeEntity,
     @Relation(
+        parentColumn = "sourceId",
+        entityColumn = "id"
+    )
+    val source: ReportSourceEntity?,
+    @Relation(
         parentColumn = "id",
         entityColumn = "reportId"
     )

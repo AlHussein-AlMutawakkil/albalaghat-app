@@ -12,10 +12,12 @@ import com.example.balaghat_app.data.export.ReportExportManager
 import com.example.balaghat_app.data.location.LocationHelper
 import com.example.balaghat_app.domain.model.AppPreferences
 import com.example.balaghat_app.domain.model.ReportFilter
+import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.model.ReportWithDetails
 import com.example.balaghat_app.domain.repository.PreferencesRepository
 import com.example.balaghat_app.domain.repository.ReportRepository
+import com.example.balaghat_app.domain.repository.SourceRepository
 import com.example.balaghat_app.domain.repository.TypeRepository
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -47,6 +49,7 @@ sealed interface ReportListEntry {
 class ReportsViewModel @Inject constructor(
     private val reportRepository: ReportRepository,
     typeRepository: TypeRepository,
+    sourceRepository: SourceRepository,
     preferencesRepository: PreferencesRepository,
     private val locationHelper: LocationHelper,
     private val exportManager: ReportExportManager
@@ -65,6 +68,13 @@ class ReportsViewModel @Inject constructor(
     val isExporting: StateFlow<Boolean> = _isExporting.asStateFlow()
 
     val types: StateFlow<List<ReportType>> = typeRepository.observeTypes()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = emptyList()
+        )
+
+    val sources: StateFlow<List<ReportSource>> = sourceRepository.observeSources()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000L),
