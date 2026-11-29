@@ -9,6 +9,7 @@ import com.example.balaghat_app.data.security.LockVerifyResult
 import com.example.balaghat_app.domain.model.AppLanguage
 import com.example.balaghat_app.domain.model.AppLockMode
 import com.example.balaghat_app.domain.model.AppPreferences
+import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
 import com.example.balaghat_app.domain.model.AutoLockTimeout
 import com.example.balaghat_app.domain.model.InsertDateFormat
 import com.example.balaghat_app.domain.model.InsertTimeFormat
@@ -155,6 +156,12 @@ class SettingsViewModel @Inject constructor(
     fun setInsertDateFormat(format: InsertDateFormat) {
         viewModelScope.launch {
             preferencesRepository.setInsertDateFormat(format)
+        }
+    }
+
+    fun setCoordinateExtractionMode(mode: AutoCoordinateExtractionMode) {
+        viewModelScope.launch {
+            preferencesRepository.setCoordinateExtractionMode(mode)
         }
     }
 

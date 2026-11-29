@@ -279,4 +279,12 @@
     <string name="lock_action_retry">إعادة المحاولة</string>
     <string name="lock_backspace_cd">مسح</string>
     <string name="lock_locked_out_seconds">محاولات كثيرة خاطئة. انتظر %1$d ثانية</string>
+    <string name="settings_coord_extraction_title">استخراج الإحداثيات من النص</string>
+    <string name="coord_extract_manual">يدوي فقط</string>
+    <string name="coord_extract_manual_sub">استخراج الإحداثيات عند الطلب من قائمة الموقع فقط</string>
+    <string name="coord_extract_suggest">اكتشاف واقتراح للمراجعة</string>
+    <string name="coord_extract_suggest_sub">اكتشاف الإحداثيات تلقائياً وعرض خيار إضافتها للمراجعة</string>
+    <string name="coord_extract_auto">استخراج وإضافة تلقائياً</string>
+    <string name="coord_extract_auto_sub">إضافة الإحداثيات المكتشفة في الوصف تلقائياً عند الحفظ</string>
+    <string name="extract_coordinates_banner">تم اكتشاف %1$d إحداثية في النص · إضافة</string>
 </resources>

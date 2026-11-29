@@ -5,9 +5,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.balaghat_app.data.storage.AttachmentStorageManager
+import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
 import com.example.balaghat_app.domain.model.ReportLimits
 import com.example.balaghat_app.domain.model.ReportLocation
 import com.example.balaghat_app.domain.model.ReportWithDetails
+import com.example.balaghat_app.domain.repository.PreferencesRepository
 import com.example.balaghat_app.domain.repository.ReportRepository
 import com.example.balaghat_app.domain.util.CoordinatesUtils
 import com.example.balaghat_app.ui.navigation.BalaghatRoutes
@@ -30,10 +32,20 @@ sealed interface ReportDetailUiState {
 class ReportDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val reportRepository: ReportRepository,
-    private val attachmentStorage: AttachmentStorageManager
+    private val attachmentStorage: AttachmentStorageManager,
+    preferencesRepository: PreferencesRepository
 ) : ViewModel() {
 
     private val reportId: Long = savedStateHandle.get<Long>(BalaghatRoutes.ARG_REPORT_ID) ?: -1L
+
+    val coordinateExtractionMode: StateFlow<AutoCoordinateExtractionMode> =
+        preferencesRepository.preferences
+            .map { it.coordinateExtractionMode }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = AutoCoordinateExtractionMode.SUGGEST_CONFIRM
+            )
 
     val uiState: StateFlow<ReportDetailUiState> = reportRepository.observeReportById(reportId)
         .map { details ->

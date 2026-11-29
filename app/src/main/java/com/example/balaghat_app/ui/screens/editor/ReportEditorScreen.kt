@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -109,6 +110,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.example.balaghat_app.R
 import com.example.balaghat_app.domain.model.AttachmentKind
+import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
 import com.example.balaghat_app.domain.model.InsertDateFormat
 import com.example.balaghat_app.domain.model.InsertTimeFormat
 import com.example.balaghat_app.domain.model.ReportAttachment
@@ -318,6 +320,28 @@ fun ReportEditorScreen(
         ?: stringResource(R.string.default_type_general)
     val selectedSourceName = sources.firstOrNull { it.id == uiState.selectedSourceId }?.name
         ?: stringResource(R.string.label_choose_source)
+    val liveSuggestedCoordinates = remember(
+        descriptionField.text,
+        uiState.locations,
+        preferences.coordinateExtractionMode
+    ) {
+        if (preferences.coordinateExtractionMode != AutoCoordinateExtractionMode.SUGGEST_CONFIRM ||
+            uiState.locations.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT
+        ) {
+            emptyList()
+        } else {
+            CoordinatesUtils.extractFromText(descriptionField.text).filterNot { candidate ->
+                uiState.locations.any { existing ->
+                    CoordinatesUtils.isNearEqual(
+                        existing.latitude,
+                        existing.longitude,
+                        candidate.latitude,
+                        candidate.longitude
+                    )
+                }
+            }
+        }
+    }
 
     Scaffold(
         containerColor = BalaghatTheme.colors.card,
@@ -331,6 +355,47 @@ fun ReportEditorScreen(
                     .navigationBarsPadding()
                     .imePadding()
             ) {
+                AnimatedVisibility(visible = liveSuggestedCoordinates.isNotEmpty()) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(thickness = 0.6.dp, color = BalaghatTheme.colors.divider)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { extractCandidatesToReview = liveSuggestedCoordinates }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = BalaghatTheme.colors.decorativeNavy
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Search,
+                                        contentDescription = null,
+                                        tint = BalaghatTheme.colors.accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = stringResource(
+                                    R.string.extract_coordinates_banner,
+                                    liveSuggestedCoordinates.size
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = BalaghatTheme.colors.accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
                 HorizontalDivider(thickness = 0.6.dp, color = BalaghatTheme.colors.divider)
                 Row(
                     modifier = Modifier

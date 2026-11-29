@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.balaghat_app.domain.model.AppLanguage
 import com.example.balaghat_app.domain.model.AppPreferences
+import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
 import com.example.balaghat_app.domain.model.InsertDateFormat
 import com.example.balaghat_app.domain.model.InsertTimeFormat
 import com.example.balaghat_app.domain.model.ThemeMode
@@ -37,6 +38,7 @@ class AppPreferencesRepositoryImpl @Inject constructor(
         val UNTITLED_DISPLAY_MODE = stringPreferencesKey("untitled_display_mode")
         val INSERT_TIME_FORMAT = stringPreferencesKey("insert_time_format")
         val INSERT_DATE_FORMAT = stringPreferencesKey("insert_date_format")
+        val COORDINATE_EXTRACTION_MODE = stringPreferencesKey("coordinate_extraction_mode")
     }
 
     override val preferences: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
@@ -64,13 +66,18 @@ class AppPreferencesRepositoryImpl @Inject constructor(
             InsertDateFormat.entries.firstOrNull { it.name == raw }
         } ?: InsertDateFormat.NUMERIC
 
+        val coordinateExtractionMode = prefs[Keys.COORDINATE_EXTRACTION_MODE]?.let { raw ->
+            AutoCoordinateExtractionMode.entries.firstOrNull { it.name == raw }
+        } ?: AutoCoordinateExtractionMode.SUGGEST_CONFIRM
+
         AppPreferences(
             themeMode = themeMode,
             language = language,
             weekStartDay = weekStartDay,
             untitledDisplayMode = untitledDisplayMode,
             insertTimeFormat = insertTimeFormat,
-            insertDateFormat = insertDateFormat
+            insertDateFormat = insertDateFormat,
+            coordinateExtractionMode = coordinateExtractionMode
         )
     }
 
@@ -107,6 +114,12 @@ class AppPreferencesRepositoryImpl @Inject constructor(
     override suspend fun setInsertDateFormat(format: InsertDateFormat) {
         context.appPreferencesDataStore.edit { prefs ->
             prefs[Keys.INSERT_DATE_FORMAT] = format.name
+        }
+    }
+
+    override suspend fun setCoordinateExtractionMode(mode: AutoCoordinateExtractionMode) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.COORDINATE_EXTRACTION_MODE] = mode.name
         }
     }
 }

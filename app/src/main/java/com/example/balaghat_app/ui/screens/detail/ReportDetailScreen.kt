@@ -65,6 +65,7 @@ import coil3.compose.AsyncImage
 import com.example.balaghat_app.R
 import com.example.balaghat_app.data.security.AppLockManager
 import com.example.balaghat_app.domain.model.AttachmentKind
+import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
 import com.example.balaghat_app.domain.model.ReportLocation
 import com.example.balaghat_app.domain.model.ReportWithDetails
 import com.example.balaghat_app.domain.util.CoordinatesUtils
@@ -91,6 +92,7 @@ fun ReportDetailScreen(
     viewModel: ReportDetailViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val extractionMode by viewModel.coordinateExtractionMode.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val view = LocalView.current
     val appLockManager = LocalAppLockManager.current
@@ -287,18 +289,22 @@ fun ReportDetailScreen(
                             }
                         }
 
-                        val extractedCandidates = remember(details.report.description, details.locations) {
-                            CoordinatesUtils.extractFromText(details.report.description)
-                                .filterNot { candidate ->
-                                    details.locations.any { existing ->
-                                        CoordinatesUtils.isNearEqual(
-                                            existing.latitude,
-                                            existing.longitude,
-                                            candidate.latitude,
-                                            candidate.longitude
-                                        )
+                        val extractedCandidates = remember(details.report.description, details.locations, extractionMode) {
+                            if (extractionMode == AutoCoordinateExtractionMode.MANUAL_ONLY) {
+                                emptyList()
+                            } else {
+                                CoordinatesUtils.extractFromText(details.report.description)
+                                    .filterNot { candidate ->
+                                        details.locations.any { existing ->
+                                            CoordinatesUtils.isNearEqual(
+                                                existing.latitude,
+                                                existing.longitude,
+                                                candidate.latitude,
+                                                candidate.longitude
+                                            )
+                                        }
                                     }
-                                }
+                            }
                         }
 
                         // Locations card

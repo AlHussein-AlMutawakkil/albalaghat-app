@@ -61,6 +61,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.balaghat_app.R
 import com.example.balaghat_app.domain.model.AppLanguage
+import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
 import com.example.balaghat_app.domain.model.InsertDateFormat
 import com.example.balaghat_app.domain.model.InsertTimeFormat
 import com.example.balaghat_app.domain.model.ReportSource
@@ -312,6 +313,45 @@ fun DisplayAndEditorSettingsScreen(
                             onClick = { viewModel.setInsertDateFormat(format) }
                         )
                         if (index < dateOptions.lastIndex) {
+                            OneUiDivider()
+                        }
+                    }
+                }
+            }
+
+            item {
+                OneUiCard(contentPaddingVertical = 8.dp) {
+                    Text(
+                        text = stringResource(R.string.settings_coord_extraction_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = BalaghatTheme.colors.primaryText,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                    )
+                    val extractOptions = listOf(
+                        Triple(
+                            AutoCoordinateExtractionMode.MANUAL_ONLY,
+                            stringResource(R.string.coord_extract_manual),
+                            stringResource(R.string.coord_extract_manual_sub)
+                        ),
+                        Triple(
+                            AutoCoordinateExtractionMode.SUGGEST_CONFIRM,
+                            stringResource(R.string.coord_extract_suggest),
+                            stringResource(R.string.coord_extract_suggest_sub)
+                        ),
+                        Triple(
+                            AutoCoordinateExtractionMode.AUTO_ADD,
+                            stringResource(R.string.coord_extract_auto),
+                            stringResource(R.string.coord_extract_auto_sub)
+                        )
+                    )
+                    extractOptions.forEachIndexed { index, (mode, title, subtitle) ->
+                        OneUiSelectionRow(
+                            title = title,
+                            subtitle = subtitle,
+                            selected = preferences.coordinateExtractionMode == mode,
+                            onClick = { viewModel.setCoordinateExtractionMode(mode) }
+                        )
+                        if (index < extractOptions.lastIndex) {
                             OneUiDivider()
                         }
                     }

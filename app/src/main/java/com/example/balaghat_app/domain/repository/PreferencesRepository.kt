@@ -2,6 +2,7 @@ package com.example.balaghat_app.domain.repository
 
 import com.example.balaghat_app.domain.model.AppLanguage
 import com.example.balaghat_app.domain.model.AppPreferences
+import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
 import com.example.balaghat_app.domain.model.InsertDateFormat
 import com.example.balaghat_app.domain.model.InsertTimeFormat
 import com.example.balaghat_app.domain.model.ThemeMode
@@ -17,4 +18,5 @@ interface PreferencesRepository {
     suspend fun setUntitledDisplayMode(mode: UntitledDisplayMode)
     suspend fun setInsertTimeFormat(format: InsertTimeFormat)
     suspend fun setInsertDateFormat(format: InsertDateFormat)
+    suspend fun setCoordinateExtractionMode(mode: AutoCoordinateExtractionMode)
 }

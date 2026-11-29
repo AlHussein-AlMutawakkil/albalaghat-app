@@ -210,13 +210,20 @@ enum class InsertDateFormat {
     TEXTUAL_FULL
 }
 
+enum class AutoCoordinateExtractionMode {
+    MANUAL_ONLY,
+    SUGGEST_CONFIRM,
+    AUTO_ADD
+}
+
 data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val language: AppLanguage = AppLanguage.ARABIC,
     val weekStartDay: DayOfWeek = DayOfWeek.SATURDAY,
     val untitledDisplayMode: UntitledDisplayMode = UntitledDisplayMode.HIDE_TITLE,
     val insertTimeFormat: InsertTimeFormat = InsertTimeFormat.NUMERIC_24H,
-    val insertDateFormat: InsertDateFormat = InsertDateFormat.NUMERIC
+    val insertDateFormat: InsertDateFormat = InsertDateFormat.NUMERIC,
+    val coordinateExtractionMode: AutoCoordinateExtractionMode = AutoCoordinateExtractionMode.SUGGEST_CONFIRM
 )
 
 enum class StatsPeriod {

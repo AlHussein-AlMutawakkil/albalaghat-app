@@ -9,6 +9,7 @@ import com.example.balaghat_app.data.location.LocationHelper
 import com.example.balaghat_app.data.storage.AttachmentStorageManager
 import com.example.balaghat_app.domain.model.AppPreferences
 import com.example.balaghat_app.domain.model.AttachmentKind
+import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
 import com.example.balaghat_app.domain.model.InsertDateFormat
 import com.example.balaghat_app.domain.model.InsertTimeFormat
 import com.example.balaghat_app.domain.model.Report
@@ -505,20 +506,31 @@ class ReportEditorViewModel @Inject constructor(
                 typeRepository.getDefaultType().id
             }
             val timestamp = DateTimeUtils.toEpochMillis(current.selectedDate, current.selectedTime)
+            val trimmedDescription = current.description.trimEnd()
+            val finalLocations = mergeExtractedLocationsIfAutoAdd(
+                description = trimmedDescription,
+                existing = current.locations
+            )
             val savedId = reportRepository.saveReport(
                 report = Report(
                     id = current.reportId,
                     typeId = reportTypeId,
                     sourceId = current.selectedSourceId,
                     title = trimmedTitle,
-                    description = current.description.trimEnd(),
+                    description = trimmedDescription,
                     reportDate = timestamp
                 ),
-                locations = current.locations,
+                locations = finalLocations,
                 attachments = current.attachments
             )
             newlyAddedPaths.clear()
-            _uiState.update { it.copy(isSaving = false, hasUnsavedChanges = false) }
+            _uiState.update {
+                it.copy(
+                    locations = finalLocations,
+                    isSaving = false,
+                    hasUnsavedChanges = false
+                )
+            }
             onSaved(savedId)
         }
     }
@@ -531,6 +543,35 @@ class ReportEditorViewModel @Inject constructor(
             reportRepository.deleteReport(current.reportId)
             onDeleted()
         }
+    }
+
+    private fun mergeExtractedLocationsIfAutoAdd(
+        description: String,
+        existing: List<ReportLocation>
+    ): List<ReportLocation> {
+        if (preferences.value.coordinateExtractionMode != AutoCoordinateExtractionMode.AUTO_ADD) {
+            return existing
+        }
+        if (existing.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) return existing
+        val extracted = CoordinatesUtils.extractFromText(description)
+        if (extracted.isEmpty()) return existing
+        val merged = existing.toMutableList()
+        for (candidate in extracted) {
+            if (merged.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) break
+            val duplicate = merged.any {
+                CoordinatesUtils.isNearEqual(it.latitude, it.longitude, candidate.latitude, candidate.longitude)
+            }
+            if (!duplicate) {
+                merged.add(
+                    ReportLocation(
+                        latitude = candidate.latitude,
+                        longitude = candidate.longitude,
+                        name = null
+                    )
+                )
+            }
+        }
+        return merged
     }
 
     private inline fun updateStateAndDirty(transform: (ReportEditorUiState) -> ReportEditorUiState) {

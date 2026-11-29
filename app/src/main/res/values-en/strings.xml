@@ -279,4 +279,12 @@
     <string name="lock_action_retry">Try again</string>
     <string name="lock_backspace_cd">Backspace</string>
     <string name="lock_locked_out_seconds">Too many failed attempts. Wait %1$ds</string>
+    <string name="settings_coord_extraction_title">Extract coordinates from text</string>
+    <string name="coord_extract_manual">Manual only</string>
+    <string name="coord_extract_manual_sub">Only extract coordinates when requested from the location menu</string>
+    <string name="coord_extract_suggest">Auto-detect &amp; suggest</string>
+    <string name="coord_extract_suggest_sub">Detect coordinates automatically and prompt for confirmation</string>
+    <string name="coord_extract_auto">Auto-extract &amp; add</string>
+    <string name="coord_extract_auto_sub">Automatically add detected coordinates on save</string>
+    <string name="extract_coordinates_banner">Found %1$d coordinate(s) in text · Add</string>
 </resources>
