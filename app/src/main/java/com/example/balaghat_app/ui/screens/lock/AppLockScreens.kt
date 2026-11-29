@@ -6,6 +6,8 @@ import androidx.activity.compose.BackHandler
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -1212,12 +1214,14 @@ fun AppLockOverlayScreen(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_app_logo),
-                contentDescription = null,
-                tint = BalaghatTheme.colors.primaryText,
-                modifier = Modifier.size(56.dp)
+            val isDark = BalaghatTheme.colors.isDark
+            val logoRes = if (isDark) R.drawable.ic_app_logo_dark else R.drawable.ic_app_logo
+            Image(
+                painter = painterResource(logoRes),
+                contentDescription = stringResource(R.string.app_name),
+                modifier = Modifier.size(76.dp)
             )
+
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = stringResource(R.string.app_name),

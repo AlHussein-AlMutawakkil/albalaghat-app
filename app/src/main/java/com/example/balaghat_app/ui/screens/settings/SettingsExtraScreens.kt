@@ -7,6 +7,8 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -511,17 +513,20 @@ fun AboutScreen(
                         .padding(horizontal = 20.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        val isDark = BalaghatTheme.colors.isDark
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = BalaghatTheme.colors.primaryText,
+                            color = if (isDark) BalaghatTheme.colors.tabContainer else Color.White,
+                            border = BorderStroke(0.8.dp, BalaghatTheme.colors.divider),
                             modifier = Modifier.size(44.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painter = androidx.compose.ui.res.painterResource(R.drawable.ic_app_logo),
+                                Image(
+                                    painter = androidx.compose.ui.res.painterResource(
+                                        if (isDark) R.drawable.ic_app_logo_dark else R.drawable.ic_app_logo
+                                    ),
                                     contentDescription = null,
-                                    tint = BalaghatTheme.colors.card,
-                                    modifier = Modifier.size(26.dp)
+                                    modifier = Modifier.size(30.dp)
                                 )
                             }
                         }
