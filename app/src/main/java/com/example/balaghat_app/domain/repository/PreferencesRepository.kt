@@ -2,6 +2,7 @@ package com.example.balaghat_app.domain.repository
 
 import com.example.balaghat_app.domain.model.AppLanguage
 import com.example.balaghat_app.domain.model.AppPreferences
+import com.example.balaghat_app.domain.model.AutoBackupFrequency
 import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
 import com.example.balaghat_app.domain.model.InsertDateFormat
 import com.example.balaghat_app.domain.model.InsertTimeFormat
@@ -19,4 +20,24 @@ interface PreferencesRepository {
     suspend fun setInsertTimeFormat(format: InsertTimeFormat)
     suspend fun setInsertDateFormat(format: InsertDateFormat)
     suspend fun setCoordinateExtractionMode(mode: AutoCoordinateExtractionMode)
+    suspend fun recordLastBackup(
+        timestampMillis: Long,
+        reportCount: Int,
+        sizeBytes: Long,
+        fingerprint: String? = null
+    )
+    suspend fun setAutoBackupEnabled(enabled: Boolean)
+    suspend fun setAutoBackupFrequency(frequency: AutoBackupFrequency)
+    suspend fun setAutoBackupRetentionCount(count: Int)
+    suspend fun setAutoBackupFolder(uriString: String?, label: String?)
+    suspend fun setAutoBackupIncludeAttachments(include: Boolean)
+    suspend fun applyRestoredPreferences(
+        themeMode: ThemeMode,
+        language: AppLanguage,
+        weekStartDay: DayOfWeek,
+        untitledDisplayMode: UntitledDisplayMode,
+        insertTimeFormat: InsertTimeFormat,
+        insertDateFormat: InsertDateFormat,
+        coordinateExtractionMode: AutoCoordinateExtractionMode
+    )
 }

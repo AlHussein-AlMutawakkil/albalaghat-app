@@ -4,6 +4,7 @@ import com.example.balaghat_app.data.backup.BackupAttachmentRecord
 import com.example.balaghat_app.data.backup.BackupJsonCodec
 import com.example.balaghat_app.data.backup.BackupLocationRecord
 import com.example.balaghat_app.data.backup.BackupPayload
+import com.example.balaghat_app.data.backup.BackupPreferencesRecord
 import com.example.balaghat_app.data.backup.BackupReportRecord
 import com.example.balaghat_app.data.backup.BackupSourceRecord
 import com.example.balaghat_app.data.backup.BackupTypeRecord
@@ -17,7 +18,9 @@ class BackupJsonCodecTest {
     @Test
     fun encodeAndDecode_roundTripsArabicTextLocationsAndAttachments() {
         val original = BackupPayload(
-            version = 2,
+            version = 3,
+            createdAt = 1795816000000L,
+            appVersionName = "1.0.0",
             types = listOf(
                 BackupTypeRecord(1L, "عام", null),
                 BackupTypeRecord(2L, "صيانة", 0xFF1A2BD6)
@@ -42,8 +45,17 @@ class BackupJsonCodecTest {
                 BackupLocationRecord(101L, 10L, 24.7200, 46.6800, null)
             ),
             attachments = listOf(
-                BackupAttachmentRecord(200L, 10L, "photo_1.jpg", AttachmentKind.IMAGE, "صورة الموقع.jpg", 124500L),
-                BackupAttachmentRecord(201L, 10L, "doc.pdf", AttachmentKind.FILE, "تقرير الحادث.pdf", 48200L)
+                BackupAttachmentRecord(200L, 10L, "photo_1.jpg", AttachmentKind.IMAGE, "صورة الموقع.jpg", 124500L, "abc123def456"),
+                BackupAttachmentRecord(201L, 10L, "doc.pdf", AttachmentKind.FILE, "تقرير الحادث.pdf", 48200L, null)
+            ),
+            preferences = BackupPreferencesRecord(
+                themeMode = "DARK",
+                language = "ar",
+                weekStartDay = 6,
+                untitledDisplayMode = "SHOW_FALLBACK_LABEL",
+                insertTimeFormat = "NUMERIC_12H",
+                insertDateFormat = "TEXTUAL_FULL",
+                coordinateExtractionMode = "AUTO_ADD"
             )
         )
 
@@ -65,8 +77,14 @@ class BackupJsonCodecTest {
         assertEquals(AttachmentKind.IMAGE, decoded.attachments[0].kind)
         assertEquals("صورة الموقع.jpg", decoded.attachments[0].displayName)
         assertEquals(124500L, decoded.attachments[0].sizeBytes)
+        assertEquals("abc123def456", decoded.attachments[0].sha256)
         assertEquals(AttachmentKind.FILE, decoded.attachments[1].kind)
         assertEquals("تقرير الحادث.pdf", decoded.attachments[1].displayName)
         assertEquals(48200L, decoded.attachments[1].sizeBytes)
+        assertNull(decoded.attachments[1].sha256)
+        assertEquals(3, decoded.version)
+        assertEquals(1795816000000L, decoded.createdAt)
+        assertEquals("1.0.0", decoded.appVersionName)
+        assertEquals("AUTO_ADD", decoded.preferences?.coordinateExtractionMode)
     }
 }

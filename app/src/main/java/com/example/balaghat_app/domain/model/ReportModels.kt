@@ -216,6 +216,11 @@ enum class AutoCoordinateExtractionMode {
     AUTO_ADD
 }
 
+enum class AutoBackupFrequency(val intervalHours: Long) {
+    DAILY(24L),
+    WEEKLY(168L)
+}
+
 data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val language: AppLanguage = AppLanguage.ARABIC,
@@ -223,7 +228,17 @@ data class AppPreferences(
     val untitledDisplayMode: UntitledDisplayMode = UntitledDisplayMode.HIDE_TITLE,
     val insertTimeFormat: InsertTimeFormat = InsertTimeFormat.NUMERIC_24H,
     val insertDateFormat: InsertDateFormat = InsertDateFormat.NUMERIC,
-    val coordinateExtractionMode: AutoCoordinateExtractionMode = AutoCoordinateExtractionMode.SUGGEST_CONFIRM
+    val coordinateExtractionMode: AutoCoordinateExtractionMode = AutoCoordinateExtractionMode.SUGGEST_CONFIRM,
+    val lastBackupTimestampMillis: Long = 0L,
+    val lastBackupReportCount: Int = 0,
+    val lastBackupSizeBytes: Long = 0L,
+    val lastBackupFingerprint: String? = null,
+    val autoBackupEnabled: Boolean = false,
+    val autoBackupFrequency: AutoBackupFrequency = AutoBackupFrequency.WEEKLY,
+    val autoBackupRetentionCount: Int = 5,
+    val autoBackupFolderUri: String? = null,
+    val autoBackupFolderLabel: String? = null,
+    val autoBackupIncludeAttachments: Boolean = true
 )
 
 enum class StatsPeriod {

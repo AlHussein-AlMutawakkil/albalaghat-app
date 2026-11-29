@@ -38,27 +38,48 @@ data class BackupAttachmentRecord(
     val fileName: String,
     val kind: AttachmentKind,
     val displayName: String? = null,
-    val sizeBytes: Long? = null
+    val sizeBytes: Long? = null,
+    val sha256: String? = null
+)
+
+data class BackupPreferencesRecord(
+    val themeMode: String,
+    val language: String,
+    val weekStartDay: Int,
+    val untitledDisplayMode: String,
+    val insertTimeFormat: String,
+    val insertDateFormat: String,
+    val coordinateExtractionMode: String
 )
 
 data class BackupPayload(
-    val version: Int = 2,
+    val version: Int = CURRENT_FORMAT_VERSION,
+    val createdAt: Long? = null,
+    val appVersionName: String? = null,
     val types: List<BackupTypeRecord>,
     val sources: List<BackupSourceRecord> = emptyList(),
     val reports: List<BackupReportRecord>,
     val locations: List<BackupLocationRecord>,
-    val attachments: List<BackupAttachmentRecord>
-)
+    val attachments: List<BackupAttachmentRecord>,
+    val preferences: BackupPreferencesRecord? = null
+) {
+    companion object {
+        const val CURRENT_FORMAT_VERSION = 3
+    }
+}
 
 /**
- * Dependency-free JSON encoder/decoder for portable cross-device ZIP backups (`manifest.json`).
+ * Dependency-free JSON encoder/decoder for portable cross-device ZIP backups (`manifest.json`),
+ * supporting v1, v2, and v3 payloads (with metadata, SHA-256 attachment checksums, and display prefs).
  */
 object BackupJsonCodec {
 
     fun encode(payload: BackupPayload): String = buildString {
         append('{')
-        append("\"version\":").append(payload.version).append(',')
-        append("\"types\":[")
+        append("\"version\":").append(payload.version)
+        payload.createdAt?.let { append(",\"createdAt\":").append(it) }
+        payload.appVersionName?.let { append(",\"appVersionName\":").append(quote(it)) }
+        append(",\"types\":[")
         payload.types.forEachIndexed { idx, t ->
             if (idx > 0) append(',')
             append("{\"id\":").append(t.id)
@@ -105,14 +126,30 @@ object BackupJsonCodec {
                 .append(",\"kind\":").append(quote(a.kind.name))
                 .append(",\"displayName\":").append(a.displayName?.let(::quote) ?: "null")
                 .append(",\"sizeBytes\":").append(a.sizeBytes?.toString() ?: "null")
+                .append(",\"sha256\":").append(a.sha256?.let(::quote) ?: "null")
                 .append('}')
         }
-        append("]}")
+        append(']')
+        payload.preferences?.let { prefs ->
+            append(",\"preferences\":{")
+            append("\"themeMode\":").append(quote(prefs.themeMode))
+                .append(",\"language\":").append(quote(prefs.language))
+                .append(",\"weekStartDay\":").append(prefs.weekStartDay)
+                .append(",\"untitledDisplayMode\":").append(quote(prefs.untitledDisplayMode))
+                .append(",\"insertTimeFormat\":").append(quote(prefs.insertTimeFormat))
+                .append(",\"insertDateFormat\":").append(quote(prefs.insertDateFormat))
+                .append(",\"coordinateExtractionMode\":").append(quote(prefs.coordinateExtractionMode))
+                .append('}')
+        }
+        append('}')
     }
 
+    @Suppress("UNCHECKED_CAST")
     fun decode(json: String): BackupPayload {
         val root = Parser(json).parseObject()
         val version = (root["version"] as? Number)?.toInt() ?: 1
+        val createdAt = (root["createdAt"] as? Number)?.toLong()
+        val appVersionName = root["appVersionName"] as? String
 
         val typesList = asObjectList(root["types"]).map { obj ->
             BackupTypeRecord(
@@ -133,7 +170,7 @@ object BackupJsonCodec {
                 id = (obj["id"] as Number).toLong(),
                 typeId = (obj["typeId"] as Number).toLong(),
                 sourceId = (obj["sourceId"] as? Number)?.toLong(),
-                title = obj["title"] as String,
+                title = obj["title"] as? String ?: "",
                 description = obj["description"] as? String ?: "",
                 reportDate = (obj["reportDate"] as Number).toLong(),
                 deletedAt = (obj["deletedAt"] as? Number)?.toLong()
@@ -156,17 +193,34 @@ object BackupJsonCodec {
                 fileName = obj["fileName"] as String,
                 kind = AttachmentKind.entries.firstOrNull { it.name == kindRaw } ?: AttachmentKind.FILE,
                 displayName = obj["displayName"] as? String,
-                sizeBytes = (obj["sizeBytes"] as? Number)?.toLong()
+                sizeBytes = (obj["sizeBytes"] as? Number)?.toLong(),
+                sha256 = obj["sha256"] as? String
+            )
+        }
+
+        val prefsMap = root["preferences"] as? Map<String, Any?>
+        val preferencesRecord = prefsMap?.let { p ->
+            BackupPreferencesRecord(
+                themeMode = p["themeMode"] as? String ?: "SYSTEM",
+                language = p["language"] as? String ?: "ar",
+                weekStartDay = (p["weekStartDay"] as? Number)?.toInt() ?: 6,
+                untitledDisplayMode = p["untitledDisplayMode"] as? String ?: "HIDE_TITLE",
+                insertTimeFormat = p["insertTimeFormat"] as? String ?: "NUMERIC_24H",
+                insertDateFormat = p["insertDateFormat"] as? String ?: "NUMERIC",
+                coordinateExtractionMode = p["coordinateExtractionMode"] as? String ?: "SUGGEST_CONFIRM"
             )
         }
 
         return BackupPayload(
             version = version,
+            createdAt = createdAt,
+            appVersionName = appVersionName,
             types = typesList,
             sources = sourcesList,
             reports = reportsList,
             locations = locationsList,
-            attachments = attachmentsList
+            attachments = attachmentsList,
+            preferences = preferencesRecord
         )
     }
 

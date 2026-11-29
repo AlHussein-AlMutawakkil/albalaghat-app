@@ -1,7 +1,5 @@
 package com.example.balaghat_app.ui.screens.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,17 +21,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -53,8 +48,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
-import com.example.balaghat_app.ui.screens.lock.LocalAppLockManager
-import com.example.balaghat_app.ui.screens.lock.launchExternalSafely
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -81,9 +74,7 @@ import com.example.balaghat_app.ui.theme.ChartSeriesPalette
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -1008,153 +999,4 @@ private fun TypeEditorDialog(
             }
         }
     )
-}
-
-@Composable
-fun BackupRestoreScreen(
-    onBack: () -> Unit,
-    viewModel: SettingsViewModel = hiltViewModel()
-) {
-    val isBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val view = LocalView.current
-    val appLockManager = LocalAppLockManager.current
-    var showRestoreWarning by remember { mutableStateOf(false) }
-
-    val exportSuccessTemplate = stringResource(R.string.settings_backup_export_success)
-    val restoreSuccessTemplate = stringResource(R.string.settings_backup_restore_success)
-    val backupErrorMsg = stringResource(R.string.settings_backup_error)
-
-    val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/zip")
-    ) { uri ->
-        if (uri != null) {
-            viewModel.exportBackup(
-                destinationUri = uri,
-                onSuccess = { count ->
-                    view.performLightConfirmHaptic()
-                    scope.launch {
-                        snackbarHostState.showSnackbar(String.format(exportSuccessTemplate, count))
-                    }
-                },
-                onError = {
-                    scope.launch { snackbarHostState.showSnackbar(backupErrorMsg) }
-                }
-            )
-        }
-    }
-
-    val restoreLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            viewModel.restoreBackup(
-                sourceUri = uri,
-                onSuccess = { count ->
-                    view.performLightConfirmHaptic()
-                    scope.launch {
-                        snackbarHostState.showSnackbar(String.format(restoreSuccessTemplate, count))
-                    }
-                },
-                onError = {
-                    scope.launch { snackbarHostState.showSnackbar(backupErrorMsg) }
-                }
-            )
-        }
-    }
-
-    Scaffold(
-        containerColor = BalaghatTheme.colors.background,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding())
-        ) {
-            OneUiTopBar(
-                title = stringResource(R.string.settings_backup),
-                showBack = true,
-                onBackClick = onBack
-            )
-            if (isBusy) {
-                LinearProgressIndicator(
-                    color = BalaghatTheme.colors.accent,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            OneUiCard {
-                OneUiListRow(
-                    title = stringResource(R.string.settings_backup_export),
-                    subtitle = stringResource(R.string.settings_backup_export_sub),
-                    leadingIcon = Icons.Outlined.Backup,
-                    onClick = {
-                        if (!isBusy) {
-                            val stamp = LocalDateTime.now().format(
-                                DateTimeFormatter.ofPattern("yyyyMMdd_HHmm", Locale.US)
-                            )
-                            appLockManager.launchExternalSafely(
-                                exportLauncher,
-                                "balaghat_backup_$stamp.zip"
-                            )
-                        }
-                    }
-                )
-                OneUiDivider()
-                OneUiListRow(
-                    title = stringResource(R.string.settings_backup_restore),
-                    subtitle = stringResource(R.string.settings_backup_restore_sub),
-                    leadingIcon = Icons.Outlined.Restore,
-                    onClick = {
-                        if (!isBusy) showRestoreWarning = true
-                    }
-                )
-            }
-        }
-    }
-
-    if (showRestoreWarning) {
-        AlertDialog(
-            onDismissRequest = { showRestoreWarning = false },
-            containerColor = BalaghatTheme.colors.card,
-            title = {
-                Text(
-                    text = stringResource(R.string.settings_backup_warning_title),
-                    color = BalaghatTheme.colors.primaryText
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.settings_backup_warning_message),
-                    color = BalaghatTheme.colors.secondaryText
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showRestoreWarning = false
-                        appLockManager.launchExternalSafely(
-                            restoreLauncher,
-                            arrayOf("application/zip", "application/octet-stream", "*/*")
-                        )
-                    }
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_confirm),
-                        color = BalaghatTheme.colors.accent
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRestoreWarning = false }) {
-                    Text(
-                        text = stringResource(R.string.action_cancel),
-                        color = BalaghatTheme.colors.secondaryText
-                    )
-                }
-            }
-        )
-    }
 }

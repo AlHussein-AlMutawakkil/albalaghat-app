@@ -3,12 +3,15 @@ package com.example.balaghat_app.data.preferences
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.balaghat_app.domain.model.AppLanguage
 import com.example.balaghat_app.domain.model.AppPreferences
+import com.example.balaghat_app.domain.model.AutoBackupFrequency
 import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
 import com.example.balaghat_app.domain.model.InsertDateFormat
 import com.example.balaghat_app.domain.model.InsertTimeFormat
@@ -39,6 +42,16 @@ class AppPreferencesRepositoryImpl @Inject constructor(
         val INSERT_TIME_FORMAT = stringPreferencesKey("insert_time_format")
         val INSERT_DATE_FORMAT = stringPreferencesKey("insert_date_format")
         val COORDINATE_EXTRACTION_MODE = stringPreferencesKey("coordinate_extraction_mode")
+        val LAST_BACKUP_TIMESTAMP = longPreferencesKey("last_backup_timestamp_millis")
+        val LAST_BACKUP_REPORT_COUNT = intPreferencesKey("last_backup_report_count")
+        val LAST_BACKUP_SIZE_BYTES = longPreferencesKey("last_backup_size_bytes")
+        val LAST_BACKUP_FINGERPRINT = stringPreferencesKey("last_backup_fingerprint")
+        val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
+        val AUTO_BACKUP_FREQUENCY = stringPreferencesKey("auto_backup_frequency")
+        val AUTO_BACKUP_RETENTION_COUNT = intPreferencesKey("auto_backup_retention_count")
+        val AUTO_BACKUP_FOLDER_URI = stringPreferencesKey("auto_backup_folder_uri")
+        val AUTO_BACKUP_FOLDER_LABEL = stringPreferencesKey("auto_backup_folder_label")
+        val AUTO_BACKUP_INCLUDE_ATTACHMENTS = booleanPreferencesKey("auto_backup_include_attachments")
     }
 
     override val preferences: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
@@ -70,6 +83,10 @@ class AppPreferencesRepositoryImpl @Inject constructor(
             AutoCoordinateExtractionMode.entries.firstOrNull { it.name == raw }
         } ?: AutoCoordinateExtractionMode.SUGGEST_CONFIRM
 
+        val autoBackupFrequency = prefs[Keys.AUTO_BACKUP_FREQUENCY]?.let { raw ->
+            AutoBackupFrequency.entries.firstOrNull { it.name == raw }
+        } ?: AutoBackupFrequency.WEEKLY
+
         AppPreferences(
             themeMode = themeMode,
             language = language,
@@ -77,7 +94,17 @@ class AppPreferencesRepositoryImpl @Inject constructor(
             untitledDisplayMode = untitledDisplayMode,
             insertTimeFormat = insertTimeFormat,
             insertDateFormat = insertDateFormat,
-            coordinateExtractionMode = coordinateExtractionMode
+            coordinateExtractionMode = coordinateExtractionMode,
+            lastBackupTimestampMillis = prefs[Keys.LAST_BACKUP_TIMESTAMP] ?: 0L,
+            lastBackupReportCount = prefs[Keys.LAST_BACKUP_REPORT_COUNT] ?: 0,
+            lastBackupSizeBytes = prefs[Keys.LAST_BACKUP_SIZE_BYTES] ?: 0L,
+            lastBackupFingerprint = prefs[Keys.LAST_BACKUP_FINGERPRINT],
+            autoBackupEnabled = prefs[Keys.AUTO_BACKUP_ENABLED] ?: false,
+            autoBackupFrequency = autoBackupFrequency,
+            autoBackupRetentionCount = (prefs[Keys.AUTO_BACKUP_RETENTION_COUNT] ?: 5).coerceIn(1, 20),
+            autoBackupFolderUri = prefs[Keys.AUTO_BACKUP_FOLDER_URI],
+            autoBackupFolderLabel = prefs[Keys.AUTO_BACKUP_FOLDER_LABEL],
+            autoBackupIncludeAttachments = prefs[Keys.AUTO_BACKUP_INCLUDE_ATTACHMENTS] ?: true
         )
     }
 
@@ -120,6 +147,82 @@ class AppPreferencesRepositoryImpl @Inject constructor(
     override suspend fun setCoordinateExtractionMode(mode: AutoCoordinateExtractionMode) {
         context.appPreferencesDataStore.edit { prefs ->
             prefs[Keys.COORDINATE_EXTRACTION_MODE] = mode.name
+        }
+    }
+
+    override suspend fun recordLastBackup(
+        timestampMillis: Long,
+        reportCount: Int,
+        sizeBytes: Long,
+        fingerprint: String?
+    ) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.LAST_BACKUP_TIMESTAMP] = timestampMillis
+            prefs[Keys.LAST_BACKUP_REPORT_COUNT] = reportCount
+            prefs[Keys.LAST_BACKUP_SIZE_BYTES] = sizeBytes
+            if (fingerprint != null) {
+                prefs[Keys.LAST_BACKUP_FINGERPRINT] = fingerprint
+            }
+        }
+    }
+
+    override suspend fun setAutoBackupEnabled(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.AUTO_BACKUP_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun setAutoBackupFrequency(frequency: AutoBackupFrequency) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.AUTO_BACKUP_FREQUENCY] = frequency.name
+        }
+    }
+
+    override suspend fun setAutoBackupRetentionCount(count: Int) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.AUTO_BACKUP_RETENTION_COUNT] = count.coerceIn(1, 20)
+        }
+    }
+
+    override suspend fun setAutoBackupFolder(uriString: String?, label: String?) {
+        context.appPreferencesDataStore.edit { prefs ->
+            if (uriString.isNullOrBlank()) {
+                prefs.remove(Keys.AUTO_BACKUP_FOLDER_URI)
+                prefs.remove(Keys.AUTO_BACKUP_FOLDER_LABEL)
+            } else {
+                prefs[Keys.AUTO_BACKUP_FOLDER_URI] = uriString
+                if (!label.isNullOrBlank()) {
+                    prefs[Keys.AUTO_BACKUP_FOLDER_LABEL] = label
+                } else {
+                    prefs.remove(Keys.AUTO_BACKUP_FOLDER_LABEL)
+                }
+            }
+        }
+    }
+
+    override suspend fun setAutoBackupIncludeAttachments(include: Boolean) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.AUTO_BACKUP_INCLUDE_ATTACHMENTS] = include
+        }
+    }
+
+    override suspend fun applyRestoredPreferences(
+        themeMode: ThemeMode,
+        language: AppLanguage,
+        weekStartDay: DayOfWeek,
+        untitledDisplayMode: UntitledDisplayMode,
+        insertTimeFormat: InsertTimeFormat,
+        insertDateFormat: InsertDateFormat,
+        coordinateExtractionMode: AutoCoordinateExtractionMode
+    ) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = themeMode.name
+            prefs[Keys.LANGUAGE] = language.tag
+            prefs[Keys.WEEK_START_DAY] = weekStartDay.value
+            prefs[Keys.UNTITLED_DISPLAY_MODE] = untitledDisplayMode.name
+            prefs[Keys.INSERT_TIME_FORMAT] = insertTimeFormat.name
+            prefs[Keys.INSERT_DATE_FORMAT] = insertDateFormat.name
+            prefs[Keys.COORDINATE_EXTRACTION_MODE] = coordinateExtractionMode.name
         }
     }
 }
