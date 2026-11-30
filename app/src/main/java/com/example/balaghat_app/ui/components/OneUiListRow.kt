@@ -217,7 +217,7 @@ fun OneUiSwitch(
 
     Box(
         modifier = modifier
-            .size(width = 48.dp, height = 28.dp)
+            .size(width = 40.dp, height = 22.dp)
             .clip(CircleShape)
             .background(trackColor)
             .clickable(
@@ -230,7 +230,7 @@ fun OneUiSwitch(
         Box(
             modifier = Modifier
                 .offset { IntOffset(thumbOffset.roundToPx(), 0) }
-                .size(22.dp)
+                .size(16.dp)
                 .clip(CircleShape)
                 .background(thumbColor)
         )

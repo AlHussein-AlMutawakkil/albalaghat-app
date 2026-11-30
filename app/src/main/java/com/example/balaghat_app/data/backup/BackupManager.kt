@@ -243,7 +243,9 @@ class BackupManager @Inject constructor(
                         reportId = l.reportId,
                         latitude = l.latitude,
                         longitude = l.longitude,
-                        name = l.name
+                        name = l.name,
+                        formatKind = l.formatKind,
+                        formattedText = l.formattedText
                     )
                 }
             },
@@ -355,7 +357,9 @@ class BackupManager @Inject constructor(
                         reportId = item.report.id,
                         latitude = l.latitude,
                         longitude = l.longitude,
-                        name = l.name
+                        name = l.name,
+                        formatKind = l.formatKind.name,
+                        formattedText = l.formattedText
                     )
                 }
             },
@@ -670,17 +674,19 @@ class BackupManager @Inject constructor(
                     )
                 }
                 if (payload.locations.isNotEmpty()) {
-                    locationDao.insertAll(
-                        payload.locations.map { l ->
-                            LocationEntity(
-                                id = l.id,
-                                reportId = l.reportId,
-                                latitude = l.latitude,
-                                longitude = l.longitude,
-                                name = l.name
-                            )
-                        }
-                    )
+                    payload.locations.map { l ->
+                        LocationEntity(
+                            id = l.id,
+                            reportId = l.reportId,
+                            latitude = l.latitude,
+                            longitude = l.longitude,
+                            name = l.name,
+                            formatKind = l.formatKind,
+                            formattedText = l.formattedText
+                        )
+                    }.chunked(100).forEach { batch ->
+                        locationDao.insertAll(batch)
+                    }
                 }
                 if (restoredAttachments.isNotEmpty()) {
                     attachmentDao.insertAll(restoredAttachments)
@@ -802,11 +808,15 @@ class BackupManager @Inject constructor(
                             reportId = newReportId,
                             latitude = l.latitude,
                             longitude = l.longitude,
-                            name = l.name
+                            name = l.name,
+                            formatKind = l.formatKind,
+                            formattedText = l.formattedText
                         )
                     }
                     if (locs.isNotEmpty()) {
-                        locationDao.insertAll(locs)
+                        locs.chunked(100).forEach { batch ->
+                            locationDao.insertAll(batch)
+                        }
                     }
 
                     val atts = attachmentsByOldReportId[r.id].orEmpty().map { a ->

@@ -46,6 +46,7 @@ import com.example.balaghat_app.domain.model.SourceCount
 import com.example.balaghat_app.domain.model.TypeCount
 import com.example.balaghat_app.ui.components.OneUiCard
 import com.example.balaghat_app.ui.components.OneUiEmptyState
+import com.example.balaghat_app.ui.theme.BalaghatDimens
 import com.example.balaghat_app.ui.theme.BalaghatTheme
 import com.example.balaghat_app.ui.theme.ChartSeriesPalette
 import kotlin.math.atan2
@@ -59,7 +60,11 @@ fun TypePieChartCard(
 ) {
     val total = remember(breakdown) { breakdown.sumOf { it.count } }
 
-    OneUiCard(modifier = modifier, contentPaddingVertical = 16.dp) {
+    OneUiCard(
+        modifier = modifier,
+        cornerRadius = BalaghatDimens.CompactCardCornerRadius,
+        contentPaddingVertical = 16.dp
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -232,7 +237,11 @@ fun TrendBarChartCard(
     val trackColor = BalaghatTheme.colors.tabContainer
     val barColor = ChartSeriesPalette.first()
 
-    OneUiCard(modifier = modifier, contentPaddingVertical = 16.dp) {
+    OneUiCard(
+        modifier = modifier,
+        cornerRadius = BalaghatDimens.CompactCardCornerRadius,
+        contentPaddingVertical = 16.dp
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -333,7 +342,11 @@ fun SourceBreakdownCard(
     val total = remember(breakdown) { breakdown.sumOf { it.count } }
     val noSourceLabel = stringResource(R.string.label_no_source)
 
-    OneUiCard(modifier = modifier, contentPaddingVertical = 16.dp) {
+    OneUiCard(
+        modifier = modifier,
+        cornerRadius = BalaghatDimens.CompactCardCornerRadius,
+        contentPaddingVertical = 16.dp
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

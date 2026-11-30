@@ -29,7 +29,9 @@ data class BackupLocationRecord(
     val reportId: Long,
     val latitude: Double,
     val longitude: Double,
-    val name: String?
+    val name: String?,
+    val formatKind: String? = null,
+    val formattedText: String? = null
 )
 
 data class BackupAttachmentRecord(
@@ -115,6 +117,8 @@ object BackupJsonCodec {
                 .append(",\"latitude\":").append(l.latitude)
                 .append(",\"longitude\":").append(l.longitude)
                 .append(",\"name\":").append(l.name?.let(::quote) ?: "null")
+                .append(",\"formatKind\":").append(l.formatKind?.let(::quote) ?: "null")
+                .append(",\"formattedText\":").append(l.formattedText?.let(::quote) ?: "null")
                 .append('}')
         }
         append("],\"attachments\":[")
@@ -182,7 +186,9 @@ object BackupJsonCodec {
                 reportId = (obj["reportId"] as Number).toLong(),
                 latitude = (obj["latitude"] as Number).toDouble(),
                 longitude = (obj["longitude"] as Number).toDouble(),
-                name = obj["name"] as? String
+                name = obj["name"] as? String,
+                formatKind = obj["formatKind"] as? String,
+                formattedText = obj["formattedText"] as? String
             )
         }
         val attachmentsList = asObjectList(root["attachments"]).map { obj ->

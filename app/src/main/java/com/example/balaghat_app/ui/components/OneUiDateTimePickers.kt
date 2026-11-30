@@ -394,7 +394,7 @@ fun OneUiTimePickerDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(BalaghatDimens.DialogCornerRadius),
             color = BalaghatTheme.colors.card,
             modifier = Modifier
                 .padding(horizontal = 20.dp)

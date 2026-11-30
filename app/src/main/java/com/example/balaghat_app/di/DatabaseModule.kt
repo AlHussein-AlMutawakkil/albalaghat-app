@@ -31,7 +31,8 @@ object DatabaseModule {
         .addMigrations(
             BalaghatDatabase.MIGRATION_1_2,
             BalaghatDatabase.MIGRATION_2_3,
-            BalaghatDatabase.MIGRATION_3_4
+            BalaghatDatabase.MIGRATION_3_4,
+            BalaghatDatabase.MIGRATION_4_5
         )
         .addCallback(BalaghatDatabase.SEED_CALLBACK)
         .build()

@@ -41,7 +41,7 @@ class BackupJsonCodecTest {
                 )
             ),
             locations = listOf(
-                BackupLocationRecord(100L, 10L, 24.7136, 46.6753, "حي العليا"),
+                BackupLocationRecord(100L, 10L, 24.7136, 46.6753, "حي العليا", "DMS", "24°42'48.96\" N 046°40'31.08\" E"),
                 BackupLocationRecord(101L, 10L, 24.7200, 46.6800, null)
             ),
             attachments = listOf(
@@ -73,7 +73,10 @@ class BackupJsonCodecTest {
         assertEquals(1795815000000L, decoded.reports[0].deletedAt)
         assertEquals(2, decoded.locations.size)
         assertEquals("حي العليا", decoded.locations[0].name)
+        assertEquals("DMS", decoded.locations[0].formatKind)
+        assertEquals("24°42'48.96\" N 046°40'31.08\" E", decoded.locations[0].formattedText)
         assertNull(decoded.locations[1].name)
+        assertNull(decoded.locations[1].formatKind)
         assertEquals(AttachmentKind.IMAGE, decoded.attachments[0].kind)
         assertEquals("صورة الموقع.jpg", decoded.attachments[0].displayName)
         assertEquals(124500L, decoded.attachments[0].sizeBytes)

@@ -238,7 +238,10 @@ fun HomeScreen(
 
                 // Recent reports list
                 item {
-                    OneUiCard(contentPaddingVertical = 10.dp) {
+                    OneUiCard(
+                        cornerRadius = BalaghatDimens.CompactCardCornerRadius,
+                        contentPaddingVertical = 10.dp
+                    ) {
                         Text(
                             text = stringResource(R.string.stat_recent_reports),
                             style = MaterialTheme.typography.titleMedium,
@@ -299,9 +302,9 @@ private fun StatNumberCard(
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(BalaghatDimens.CardCornerRadius))
+            .clip(RoundedCornerShape(BalaghatDimens.CompactCardCornerRadius))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(BalaghatDimens.CardCornerRadius),
+        shape = RoundedCornerShape(BalaghatDimens.CompactCardCornerRadius),
         color = BalaghatTheme.colors.card,
         shadowElevation = 0.dp
     ) {

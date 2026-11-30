@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -46,8 +47,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -75,12 +74,16 @@ import com.example.balaghat_app.data.backup.BackupExportOptions
 import com.example.balaghat_app.data.backup.BackupPreview
 import com.example.balaghat_app.data.backup.BackupProgressStep
 import com.example.balaghat_app.data.backup.BackupRestoreMode
+import com.example.balaghat_app.data.export.ExcelImportPreview
+import com.example.balaghat_app.data.export.ExportFormat
 import com.example.balaghat_app.domain.model.AutoBackupFrequency
 import com.example.balaghat_app.domain.util.DateTimeUtils
+import com.example.balaghat_app.ui.components.ExcelImportPreviewDialog
 import com.example.balaghat_app.ui.components.OneUiCard
 import com.example.balaghat_app.ui.components.OneUiDivider
 import com.example.balaghat_app.ui.components.OneUiListRow
 import com.example.balaghat_app.ui.components.OneUiSelectionRow
+import com.example.balaghat_app.ui.components.OneUiSwitch
 import com.example.balaghat_app.ui.components.OneUiTopBar
 import com.example.balaghat_app.ui.components.performLightConfirmHaptic
 import com.example.balaghat_app.ui.screens.lock.LocalAppLockManager
@@ -119,6 +122,7 @@ fun BackupRestoreScreen(
     var showFrequencyDialog by remember { mutableStateOf(false) }
     var showRetentionDialog by remember { mutableStateOf(false) }
     var pendingEnableAutoAfterFolder by remember { mutableStateOf(false) }
+    var excelImportPreview by remember { mutableStateOf<ExcelImportPreview?>(null) }
 
     val exportSuccessTemplate = stringResource(R.string.settings_backup_export_success)
     val restoreSuccessTemplate = stringResource(R.string.settings_backup_restore_success)
@@ -127,6 +131,11 @@ fun BackupRestoreScreen(
     val wrongPasswordMsg = stringResource(R.string.backup_wrong_password)
     val autoNowSuccessTemplate = stringResource(R.string.backup_auto_now_success)
     val autoNoFolderMsg = stringResource(R.string.backup_auto_folder_missing)
+    val untitledLabel = stringResource(R.string.untitled_report)
+    val importExcelSuccessTemplate = stringResource(R.string.import_excel_success)
+    val importExcelSkippedTemplate = stringResource(R.string.import_excel_success_with_skipped)
+    val importExcelEmptyMsg = stringResource(R.string.import_excel_empty)
+    val importExcelErrorMsg = stringResource(R.string.import_excel_error)
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip")
@@ -184,6 +193,20 @@ fun BackupRestoreScreen(
             pendingRestoreUri = uri
             pendingRestorePassword = null
             startInspect(uri, null)
+        }
+    }
+
+    val excelImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.inspectExcelImport(
+                sourceUri = uri,
+                untitledLabel = untitledLabel,
+                onPreview = { preview -> excelImportPreview = preview },
+                onEmpty = { scope.launch { snackbarHostState.showSnackbar(importExcelEmptyMsg) } },
+                onError = { scope.launch { snackbarHostState.showSnackbar(importExcelErrorMsg) } }
+            )
         }
     }
 
@@ -366,6 +389,24 @@ fun BackupRestoreScreen(
                                 }
                             }
                         )
+                        OneUiDivider()
+                        OneUiListRow(
+                            title = stringResource(R.string.action_import_excel),
+                            subtitle = stringResource(R.string.import_excel_sub),
+                            leadingIcon = Icons.Outlined.UploadFile,
+                            onClick = {
+                                if (!isBusy) {
+                                    appLockManager.launchExternalSafely(
+                                        excelImportLauncher,
+                                        arrayOf(
+                                            ExportFormat.EXCEL.mimeType,
+                                            "application/octet-stream",
+                                            "*/*"
+                                        )
+                                    )
+                                }
+                            }
+                        )
                     }
                 }
 
@@ -404,7 +445,7 @@ fun BackupRestoreScreen(
                                 }
                             },
                             trailingContent = {
-                                Switch(
+                                OneUiSwitch(
                                     checked = preferences.autoBackupEnabled,
                                     onCheckedChange = { enable ->
                                         if (!enable) {
@@ -415,14 +456,7 @@ fun BackupRestoreScreen(
                                             pendingEnableAutoAfterFolder = true
                                             appLockManager.launchExternalSafely(folderPickerLauncher, null)
                                         }
-                                    },
-                                    colors = SwitchDefaults.colors(
-                                        checkedTrackColor = BalaghatTheme.colors.switchCheckedTrack,
-                                        checkedThumbColor = BalaghatTheme.colors.switchCheckedThumb,
-                                        uncheckedTrackColor = BalaghatTheme.colors.switchUncheckedTrack,
-                                        uncheckedThumbColor = BalaghatTheme.colors.switchUncheckedThumb,
-                                        uncheckedBorderColor = Color.Transparent
-                                    )
+                                    }
                                 )
                             }
                         )
@@ -462,16 +496,9 @@ fun BackupRestoreScreen(
                                 viewModel.setAutoBackupIncludeAttachments(!preferences.autoBackupIncludeAttachments)
                             },
                             trailingContent = {
-                                Switch(
+                                OneUiSwitch(
                                     checked = preferences.autoBackupIncludeAttachments,
-                                    onCheckedChange = viewModel::setAutoBackupIncludeAttachments,
-                                    colors = SwitchDefaults.colors(
-                                        checkedTrackColor = BalaghatTheme.colors.switchCheckedTrack,
-                                        checkedThumbColor = BalaghatTheme.colors.switchCheckedThumb,
-                                        uncheckedTrackColor = BalaghatTheme.colors.switchUncheckedTrack,
-                                        uncheckedThumbColor = BalaghatTheme.colors.switchUncheckedThumb,
-                                        uncheckedBorderColor = Color.Transparent
-                                    )
+                                    onCheckedChange = viewModel::setAutoBackupIncludeAttachments
                                 )
                             }
                         )
@@ -584,6 +611,37 @@ fun BackupRestoreScreen(
                 pendingRestoreUri = null
                 pendingRestorePassword = null
             }
+        )
+    }
+
+    val pendingExcelPreview = excelImportPreview
+    if (pendingExcelPreview != null) {
+        ExcelImportPreviewDialog(
+            preview = pendingExcelPreview,
+            onConfirm = { skipDuplicates ->
+                excelImportPreview = null
+                viewModel.executeExcelImport(
+                    preview = pendingExcelPreview,
+                    skipDuplicates = skipDuplicates,
+                    onSuccess = { res ->
+                        view.performLightConfirmHaptic()
+                        val msg = if (res.skippedDuplicatesCount > 0) {
+                            String.format(
+                                importExcelSkippedTemplate,
+                                res.importedCount,
+                                res.skippedDuplicatesCount
+                            )
+                        } else {
+                            String.format(importExcelSuccessTemplate, res.importedCount)
+                        }
+                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                    },
+                    onError = {
+                        scope.launch { snackbarHostState.showSnackbar(importExcelErrorMsg) }
+                    }
+                )
+            },
+            onDismiss = { excelImportPreview = null }
         )
     }
 

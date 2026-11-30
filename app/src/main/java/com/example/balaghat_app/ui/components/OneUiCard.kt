@@ -10,6 +10,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.balaghat_app.ui.theme.BalaghatDimens
@@ -24,16 +25,18 @@ fun OneUiCard(
     modifier: Modifier = Modifier,
     horizontalMargin: Dp = BalaghatDimens.CardHorizontalMargin,
     contentPaddingVertical: Dp = 4.dp,
+    containerColor: Color = BalaghatTheme.colors.card,
+    cornerRadius: Dp = BalaghatDimens.CardCornerRadius,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val cardShape = RoundedCornerShape(BalaghatDimens.CardCornerRadius)
+    val cardShape = RoundedCornerShape(cornerRadius)
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = horizontalMargin)
             .clip(cardShape),
         shape = cardShape,
-        color = BalaghatTheme.colors.card,
+        color = containerColor,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp
     ) {

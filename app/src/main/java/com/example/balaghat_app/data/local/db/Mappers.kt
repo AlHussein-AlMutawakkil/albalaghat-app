@@ -12,6 +12,7 @@ import com.example.balaghat_app.domain.model.ReportLocation
 import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.model.ReportWithDetails
+import com.example.balaghat_app.domain.util.CoordinateFormatKind
 
 fun ReportTypeEntity.toDomain(): ReportType = ReportType(
     id = id,
@@ -62,7 +63,9 @@ fun LocationEntity.toDomain(): ReportLocation = ReportLocation(
     reportId = reportId,
     latitude = latitude,
     longitude = longitude,
-    name = name
+    name = name,
+    formatKind = CoordinateFormatKind.fromRaw(formatKind),
+    formattedText = formattedText
 )
 
 fun ReportLocation.toEntity(reportId: Long): LocationEntity = LocationEntity(
@@ -70,7 +73,9 @@ fun ReportLocation.toEntity(reportId: Long): LocationEntity = LocationEntity(
     reportId = reportId,
     latitude = latitude,
     longitude = longitude,
-    name = name
+    name = name,
+    formatKind = formatKind.name,
+    formattedText = formattedText
 )
 
 fun AttachmentEntity.toDomain(): ReportAttachment = ReportAttachment(

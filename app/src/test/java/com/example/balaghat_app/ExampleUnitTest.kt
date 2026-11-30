@@ -3,7 +3,9 @@ package com.example.balaghat_app
 import com.example.balaghat_app.domain.model.Report
 import com.example.balaghat_app.domain.model.ReportFilter
 import com.example.balaghat_app.domain.model.ReportLimits
+import com.example.balaghat_app.domain.model.ReportLocation
 import com.example.balaghat_app.domain.model.UntitledDisplayMode
+import com.example.balaghat_app.domain.util.CoordinateFormatKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -57,6 +59,19 @@ class ReportFilterTest {
     @Test
     fun reportLimits_matchSpecification() {
         assertEquals(20, ReportLimits.MAX_ATTACHMENTS_PER_REPORT)
-        assertEquals(10, ReportLimits.MAX_LOCATIONS_PER_REPORT)
+    }
+
+    @Test
+    fun reportLocation_preservesFormatKindAndFormattedText() {
+        val loc = ReportLocation(
+            latitude = 13.626084,
+            longitude = 44.094411,
+            name = "نقطة المراقبة",
+            formatKind = CoordinateFormatKind.MGRS,
+            formattedText = "38P MA 02045 06556"
+        )
+        assertEquals("نقطة المراقبة", loc.name)
+        assertEquals("MGRS", loc.formatKind.shortBadge())
+        assertEquals("38P MA 02045 06556", loc.resolvedCoordinateText())
     }
 }

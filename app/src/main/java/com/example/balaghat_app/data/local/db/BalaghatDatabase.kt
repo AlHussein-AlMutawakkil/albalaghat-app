@@ -24,7 +24,7 @@ import com.example.balaghat_app.data.local.db.entity.ReportTypeEntity
         LocationEntity::class,
         AttachmentEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -70,6 +70,13 @@ abstract class BalaghatDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `attachments` ADD COLUMN `displayName` TEXT DEFAULT NULL")
                 db.execSQL("ALTER TABLE `attachments` ADD COLUMN `sizeBytes` INTEGER DEFAULT NULL")
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `locations` ADD COLUMN `formatKind` TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE `locations` ADD COLUMN `formattedText` TEXT DEFAULT NULL")
             }
         }
 

@@ -25,5 +25,7 @@ data class LocationEntity(
     val reportId: Long,
     val latitude: Double,
     val longitude: Double,
-    val name: String? = null
+    val name: String? = null,
+    val formatKind: String? = null,
+    val formattedText: String? = null
 )

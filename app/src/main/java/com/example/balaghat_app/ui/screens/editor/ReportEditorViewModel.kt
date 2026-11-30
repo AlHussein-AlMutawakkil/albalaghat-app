@@ -22,6 +22,7 @@ import com.example.balaghat_app.domain.repository.PreferencesRepository
 import com.example.balaghat_app.domain.repository.ReportRepository
 import com.example.balaghat_app.domain.repository.SourceRepository
 import com.example.balaghat_app.domain.repository.TypeRepository
+import com.example.balaghat_app.domain.util.CoordinateFormatKind
 import com.example.balaghat_app.domain.util.CoordinatesUtils
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.ui.navigation.BalaghatRoutes
@@ -371,13 +372,8 @@ class ReportEditorViewModel @Inject constructor(
     }
 
     fun addCurrentLocation(
-        onLimitReached: () -> Unit,
         onUnavailable: () -> Unit
     ) {
-        if (_uiState.value.locations.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) {
-            onLimitReached()
-            return
-        }
         fetchCurrentCoordinates { coords ->
             if (coords == null) {
                 onUnavailable()
@@ -386,7 +382,8 @@ class ReportEditorViewModel @Inject constructor(
                     latitude = coords.latitude,
                     longitude = coords.longitude,
                     name = null,
-                    onLimitReached = onLimitReached
+                    formatKind = CoordinateFormatKind.DD,
+                    formattedText = CoordinatesUtils.formatDd(coords.latitude, coords.longitude)
                 )
             }
         }
@@ -396,25 +393,21 @@ class ReportEditorViewModel @Inject constructor(
         latitude: Double,
         longitude: Double,
         name: String?,
-        onLimitReached: () -> Unit
+        formatKind: CoordinateFormatKind = CoordinateFormatKind.DD,
+        formattedText: String? = null
     ) {
-        if (_uiState.value.locations.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) {
-            onLimitReached()
-            return
-        }
+        val resolvedText = formattedText?.trim()?.takeIf { it.isNotEmpty() }
+            ?: CoordinatesUtils.formatByKind(latitude, longitude, formatKind)
         updateStateAndDirty { state ->
-            if (state.locations.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) {
-                onLimitReached()
-                state
-            } else {
-                state.copy(
-                    locations = state.locations + ReportLocation(
-                        latitude = latitude,
-                        longitude = longitude,
-                        name = name
-                    )
+            state.copy(
+                locations = state.locations + ReportLocation(
+                    latitude = latitude,
+                    longitude = longitude,
+                    name = name,
+                    formatKind = formatKind,
+                    formattedText = resolvedText
                 )
-            }
+            )
         }
     }
 
@@ -422,16 +415,22 @@ class ReportEditorViewModel @Inject constructor(
         index: Int,
         latitude: Double,
         longitude: Double,
-        name: String?
+        name: String?,
+        formatKind: CoordinateFormatKind = CoordinateFormatKind.DD,
+        formattedText: String? = null
     ) {
         if (index !in _uiState.value.locations.indices) return
+        val resolvedText = formattedText?.trim()?.takeIf { it.isNotEmpty() }
+            ?: CoordinatesUtils.formatByKind(latitude, longitude, formatKind)
         updateStateAndDirty { state ->
             val updated = state.locations.mapIndexed { i, existing ->
                 if (i == index) {
                     existing.copy(
                         latitude = latitude,
                         longitude = longitude,
-                        name = name
+                        name = name,
+                        formatKind = formatKind,
+                        formattedText = resolvedText
                     )
                 } else {
                     existing
@@ -442,22 +441,16 @@ class ReportEditorViewModel @Inject constructor(
     }
 
     fun addExtractedLocations(
-        items: List<ReportLocation>,
-        onLimitReached: () -> Unit
+        items: List<ReportLocation>
     ): Int {
         if (items.isEmpty()) return 0
         val currentLocations = _uiState.value.locations.toMutableList()
         var addedCount = 0
-        var hitLimit = false
         for (candidate in items) {
             val duplicate = currentLocations.any {
                 CoordinatesUtils.isNearEqual(it.latitude, it.longitude, candidate.latitude, candidate.longitude)
             }
             if (duplicate) continue
-            if (currentLocations.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) {
-                hitLimit = true
-                break
-            }
             currentLocations.add(candidate)
             addedCount++
         }
@@ -465,7 +458,6 @@ class ReportEditorViewModel @Inject constructor(
             updateStateAndDirty { state ->
                 val merged = state.locations.toMutableList()
                 for (candidate in items) {
-                    if (merged.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) break
                     val duplicate = merged.any {
                         CoordinatesUtils.isNearEqual(it.latitude, it.longitude, candidate.latitude, candidate.longitude)
                     }
@@ -473,9 +465,6 @@ class ReportEditorViewModel @Inject constructor(
                 }
                 state.copy(locations = merged)
             }
-        }
-        if (hitLimit) {
-            onLimitReached()
         }
         return addedCount
     }
@@ -552,21 +541,28 @@ class ReportEditorViewModel @Inject constructor(
         if (preferences.value.coordinateExtractionMode != AutoCoordinateExtractionMode.AUTO_ADD) {
             return existing
         }
-        if (existing.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) return existing
         val extracted = CoordinatesUtils.extractFromText(description)
         if (extracted.isEmpty()) return existing
         val merged = existing.toMutableList()
         for (candidate in extracted) {
-            if (merged.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) break
             val duplicate = merged.any {
                 CoordinatesUtils.isNearEqual(it.latitude, it.longitude, candidate.latitude, candidate.longitude)
             }
             if (!duplicate) {
+                val formatted = if (candidate.formatKind == CoordinateFormatKind.LINK) {
+                    CoordinatesUtils.format(candidate.latitude, candidate.longitude)
+                } else {
+                    candidate.rawText.ifBlank {
+                        CoordinatesUtils.formatByKind(candidate.latitude, candidate.longitude, candidate.formatKind)
+                    }
+                }
                 merged.add(
                     ReportLocation(
                         latitude = candidate.latitude,
                         longitude = candidate.longitude,
-                        name = null
+                        name = null,
+                        formatKind = candidate.formatKind,
+                        formattedText = formatted
                     )
                 )
             }

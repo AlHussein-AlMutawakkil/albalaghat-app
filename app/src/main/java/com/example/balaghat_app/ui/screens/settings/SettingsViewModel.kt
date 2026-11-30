@@ -14,6 +14,9 @@ import com.example.balaghat_app.data.backup.BackupManager
 import com.example.balaghat_app.data.backup.BackupProgress
 import com.example.balaghat_app.data.backup.BackupRestoreMode
 import com.example.balaghat_app.data.backup.BackupRestoreResult
+import com.example.balaghat_app.data.export.ExcelImportManager
+import com.example.balaghat_app.data.export.ExcelImportPreview
+import com.example.balaghat_app.data.export.ExcelImportResult
 import com.example.balaghat_app.data.security.AppLockManager
 import com.example.balaghat_app.data.security.LockVerifyResult
 import com.example.balaghat_app.data.storage.AttachmentStorageManager
@@ -68,7 +71,8 @@ class SettingsViewModel @Inject constructor(
     private val autoBackupRunner: AutoBackupRunner,
     private val autoBackupScheduler: AutoBackupScheduler,
     private val attachmentStorage: AttachmentStorageManager,
-    private val appLockManager: AppLockManager
+    private val appLockManager: AppLockManager,
+    private val excelImportManager: ExcelImportManager
 ) : ViewModel() {
 
     val lockMode: StateFlow<AppLockMode> = appLockManager.lockMode
@@ -458,6 +462,45 @@ class SettingsViewModel @Inject constructor(
             val result = autoBackupRunner.runAutoBackup(force = true)
             _isBackupBusy.value = false
             onResult(result)
+        }
+    }
+
+    fun inspectExcelImport(
+        sourceUri: Uri,
+        untitledLabel: String,
+        onPreview: (ExcelImportPreview) -> Unit,
+        onEmpty: () -> Unit,
+        onError: () -> Unit
+    ) {
+        if (_isBackupBusy.value) return
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            _backupProgress.value = null
+            val result = runCatching {
+                excelImportManager.inspectExcel(sourceUri, untitledLabel)
+            }
+            _isBackupBusy.value = false
+            result.onSuccess { preview ->
+                if (preview.validReportsCount == 0) onEmpty() else onPreview(preview)
+            }.onFailure { onError() }
+        }
+    }
+
+    fun executeExcelImport(
+        preview: ExcelImportPreview,
+        skipDuplicates: Boolean,
+        onSuccess: (ExcelImportResult) -> Unit,
+        onError: () -> Unit
+    ) {
+        if (_isBackupBusy.value) return
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            _backupProgress.value = null
+            val result = runCatching {
+                excelImportManager.importParsedExcel(preview, skipDuplicates)
+            }
+            _isBackupBusy.value = false
+            result.onSuccess(onSuccess).onFailure { onError() }
         }
     }
 }

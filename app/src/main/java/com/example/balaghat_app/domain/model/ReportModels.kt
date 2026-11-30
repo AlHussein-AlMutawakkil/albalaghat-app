@@ -1,10 +1,11 @@
 package com.example.balaghat_app.domain.model
 
+import com.example.balaghat_app.domain.util.CoordinateFormatKind
+import com.example.balaghat_app.domain.util.CoordinatesUtils
 import java.time.DayOfWeek
 
 object ReportLimits {
     const val MAX_ATTACHMENTS_PER_REPORT = 20
-    const val MAX_LOCATIONS_PER_REPORT = 10
 }
 
 enum class AttachmentKind {
@@ -29,8 +30,14 @@ data class ReportLocation(
     val reportId: Long = 0L,
     val latitude: Double,
     val longitude: Double,
-    val name: String? = null
-)
+    val name: String? = null,
+    val formatKind: CoordinateFormatKind = CoordinateFormatKind.DD,
+    val formattedText: String? = null
+) {
+    fun resolvedCoordinateText(): String =
+        formattedText?.trim()?.takeIf { it.isNotEmpty() }
+            ?: CoordinatesUtils.formatByKind(latitude, longitude, formatKind)
+}
 
 data class ReportAttachment(
     val id: Long = 0L,

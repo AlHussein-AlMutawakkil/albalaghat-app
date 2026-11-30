@@ -6,11 +6,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.balaghat_app.data.storage.AttachmentStorageManager
 import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
-import com.example.balaghat_app.domain.model.ReportLimits
 import com.example.balaghat_app.domain.model.ReportLocation
 import com.example.balaghat_app.domain.model.ReportWithDetails
 import com.example.balaghat_app.domain.repository.PreferencesRepository
 import com.example.balaghat_app.domain.repository.ReportRepository
+import com.example.balaghat_app.domain.util.CoordinateFormatKind
 import com.example.balaghat_app.domain.util.CoordinatesUtils
 import com.example.balaghat_app.ui.navigation.BalaghatRoutes
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -75,30 +75,25 @@ class ReportDetailViewModel @Inject constructor(
 
     fun addExtractedLocations(
         newLocations: List<ReportLocation>,
-        onResult: (addedCount: Int, limitReached: Boolean) -> Unit
+        onResult: (addedCount: Int) -> Unit
     ) {
         if (reportId <= 0L || newLocations.isEmpty()) {
-            onResult(0, false)
+            onResult(0)
             return
         }
         viewModelScope.launch {
             val existing = reportRepository.getReportById(reportId)
             if (existing == null) {
-                onResult(0, false)
+                onResult(0)
                 return@launch
             }
             val merged = existing.locations.toMutableList()
             var addedCount = 0
-            var limitReached = false
             for (candidate in newLocations) {
                 val duplicate = merged.any {
                     CoordinatesUtils.isNearEqual(it.latitude, it.longitude, candidate.latitude, candidate.longitude)
                 }
                 if (duplicate) continue
-                if (merged.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) {
-                    limitReached = true
-                    break
-                }
                 merged.add(candidate)
                 addedCount++
             }
@@ -109,7 +104,44 @@ class ReportDetailViewModel @Inject constructor(
                     attachments = existing.attachments
                 )
             }
-            onResult(addedCount, limitReached)
+            onResult(addedCount)
+        }
+    }
+
+    fun updateLocation(
+        index: Int,
+        latitude: Double,
+        longitude: Double,
+        name: String?,
+        formatKind: CoordinateFormatKind,
+        formattedText: String,
+        onDone: () -> Unit = {}
+    ) {
+        if (reportId <= 0L || index < 0) return
+        viewModelScope.launch {
+            val existing = reportRepository.getReportById(reportId) ?: return@launch
+            if (index !in existing.locations.indices) return@launch
+            val resolvedText = formattedText.trim().takeIf { it.isNotEmpty() }
+                ?: CoordinatesUtils.formatByKind(latitude, longitude, formatKind)
+            val updatedLocations = existing.locations.mapIndexed { i, loc ->
+                if (i == index) {
+                    loc.copy(
+                        latitude = latitude,
+                        longitude = longitude,
+                        name = name,
+                        formatKind = formatKind,
+                        formattedText = resolvedText
+                    )
+                } else {
+                    loc
+                }
+            }
+            reportRepository.saveReport(
+                report = existing.report,
+                locations = updatedLocations,
+                attachments = existing.attachments
+            )
+            onDone()
         }
     }
 

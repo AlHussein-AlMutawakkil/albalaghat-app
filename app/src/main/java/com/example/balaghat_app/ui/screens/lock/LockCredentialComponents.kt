@@ -58,6 +58,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.balaghat_app.R
 import com.example.balaghat_app.domain.security.LockCredentialHelper
+import com.example.balaghat_app.ui.theme.BalaghatDimens
 import com.example.balaghat_app.ui.theme.BalaghatTheme
 import kotlinx.coroutines.delay
 import kotlin.math.hypot
@@ -75,7 +76,7 @@ fun LockDialogContainer(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(BalaghatDimens.DialogCornerRadius),
             color = BalaghatTheme.colors.card,
             modifier = Modifier
                 .fillMaxWidth(0.92f)

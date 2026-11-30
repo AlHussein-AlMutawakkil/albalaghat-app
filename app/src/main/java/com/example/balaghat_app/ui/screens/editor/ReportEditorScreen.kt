@@ -28,9 +28,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,13 +38,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -72,8 +70,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -90,30 +90,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import com.example.balaghat_app.R
 import com.example.balaghat_app.domain.model.AttachmentKind
 import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
 import com.example.balaghat_app.domain.model.InsertDateFormat
 import com.example.balaghat_app.domain.model.InsertTimeFormat
-import com.example.balaghat_app.domain.model.ReportAttachment
 import com.example.balaghat_app.domain.model.ReportLimits
 import com.example.balaghat_app.domain.model.ReportLocation
 import com.example.balaghat_app.domain.model.ReportSource
@@ -121,14 +125,19 @@ import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.util.CoordinatesUtils
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.domain.util.ExtractedCoordinate
+import com.example.balaghat_app.ui.components.CoordinatesEntryDialog
 import com.example.balaghat_app.ui.components.ExtractCoordinatesDialog
 import com.example.balaghat_app.ui.components.ImageGalleryViewerDialog
+import com.example.balaghat_app.ui.components.OneUiCard
 import com.example.balaghat_app.ui.components.OneUiDatePickerSheet
 import com.example.balaghat_app.ui.components.OneUiDivider
 import com.example.balaghat_app.ui.components.OneUiListRow
 import com.example.balaghat_app.ui.components.OneUiSelectionRow
 import com.example.balaghat_app.ui.components.OneUiTimePickerDialog
 import com.example.balaghat_app.ui.components.OneUiTopBar
+import com.example.balaghat_app.ui.components.ReportAttachmentsGridCard
+import com.example.balaghat_app.ui.components.ReportLocationListRow
+import com.example.balaghat_app.ui.components.openCoordinatesInMaps
 import com.example.balaghat_app.ui.components.performDeleteHaptic
 import com.example.balaghat_app.ui.components.performLightConfirmHaptic
 import com.example.balaghat_app.ui.screens.lock.LocalAppLockManager
@@ -203,6 +212,7 @@ fun ReportEditorScreen(
     var showManualCoordinatesDialog by remember { mutableStateOf(false) }
     var editingLocationIndex by remember { mutableStateOf<Int?>(null) }
     var extractCandidatesToReview by remember { mutableStateOf<List<ExtractedCoordinate>?>(null) }
+    var showCleanupPromptBanner by remember { mutableStateOf(false) }
     var galleryStartIndex by remember { mutableStateOf<Int?>(null) }
     var showCameraRationale by remember { mutableStateOf(false) }
     var showLocationRationale by remember { mutableStateOf(false) }
@@ -214,11 +224,13 @@ fun ReportEditorScreen(
     val locationDeniedMsg = stringResource(R.string.error_location_denied)
     val locationUnavailableMsg = stringResource(R.string.error_location_unavailable)
     val attachmentLimitMsg = stringResource(R.string.error_attachment_limit)
-    val locationLimitMsg = stringResource(R.string.error_location_limit)
     val copyAttachmentErrorMsg = stringResource(R.string.error_copy_attachment)
     val noFileAppMsg = stringResource(R.string.error_no_app_for_file)
+    val noMapsAppMsg = stringResource(R.string.error_no_maps_app)
     val extractAddedTemplate = stringResource(R.string.extract_coordinates_added)
     val extractNoNewMsg = stringResource(R.string.extract_coordinates_none)
+    val removedFromTextMsg = stringResource(R.string.extract_removed_from_text)
+    val undoLabel = stringResource(R.string.action_undo)
     val locale = remember(preferences.language) {
         Locale.forLanguageTag(preferences.language.tag)
     }
@@ -298,7 +310,6 @@ fun ReportEditorScreen(
         }
 
         viewModel.addCurrentLocation(
-            onLimitReached = { scope.launch { snackbarHostState.showSnackbar(locationLimitMsg) } },
             onUnavailable = { scope.launch { snackbarHostState.showSnackbar(locationUnavailableMsg) } }
         )
     }
@@ -325,9 +336,7 @@ fun ReportEditorScreen(
         uiState.locations,
         preferences.coordinateExtractionMode
     ) {
-        if (preferences.coordinateExtractionMode != AutoCoordinateExtractionMode.SUGGEST_CONFIRM ||
-            uiState.locations.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT
-        ) {
+        if (preferences.coordinateExtractionMode != AutoCoordinateExtractionMode.SUGGEST_CONFIRM) {
             emptyList()
         } else {
             CoordinatesUtils.extractFromText(descriptionField.text).filterNot { candidate ->
@@ -338,6 +347,67 @@ fun ReportEditorScreen(
                         candidate.latitude,
                         candidate.longitude
                     )
+                }
+            }
+        }
+    }
+
+    val highlightedRangesInDescription = remember(descriptionField.text, uiState.locations) {
+        if (uiState.locations.isEmpty()) {
+            emptyList()
+        } else {
+            CoordinatesUtils.findMatchingCoordinateRanges(
+                rawText = descriptionField.text,
+                targets = uiState.locations.map { it.latitude to it.longitude }
+            )
+        }
+    }
+    val highlightBgColor = if (BalaghatTheme.colors.isDark) {
+        Color(0xFF60A5FA).copy(alpha = 0.22f)
+    } else {
+        BalaghatTheme.colors.accent.copy(alpha = 0.14f)
+    }
+    val highlightTextColor = if (BalaghatTheme.colors.isDark) {
+        Color(0xFF93C5FD)
+    } else {
+        BalaghatTheme.colors.accent
+    }
+    val coordinateHighlightTransformation = remember(
+        highlightedRangesInDescription,
+        highlightBgColor,
+        highlightTextColor
+    ) {
+        CoordinateHighlightTransformation(
+            ranges = highlightedRangesInDescription,
+            highlightBackground = highlightBgColor,
+            highlightTextColor = highlightTextColor
+        )
+    }
+    val removeExtractedFromDescription: () -> Unit = {
+        if (highlightedRangesInDescription.isNotEmpty()) {
+            val previousField = descriptionField
+            val cleanedText = CoordinatesUtils.removeRangesFromText(
+                rawText = previousField.text,
+                rangesToRemove = highlightedRangesInDescription
+            )
+            val newCursor = previousField.selection.start.coerceIn(0, cleanedText.length)
+            descriptionField = TextFieldValue(
+                text = cleanedText,
+                selection = TextRange(newCursor)
+            )
+            viewModel.updateDescription(cleanedText)
+            showCleanupPromptBanner = false
+            view.performLightConfirmHaptic()
+            scope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = removedFromTextMsg,
+                    actionLabel = undoLabel,
+                    duration = SnackbarDuration.Short
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    descriptionField = previousField
+                    viewModel.updateDescription(previousField.text)
+                    showCleanupPromptBanner = true
                 }
             }
         }
@@ -355,6 +425,63 @@ fun ReportEditorScreen(
                     .navigationBarsPadding()
                     .imePadding()
             ) {
+                AnimatedVisibility(
+                    visible = showCleanupPromptBanner && highlightedRangesInDescription.isNotEmpty()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(thickness = 0.6.dp, color = BalaghatTheme.colors.divider)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = highlightBgColor
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteSweep,
+                                        contentDescription = null,
+                                        tint = highlightTextColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.extract_remove_from_text_prompt),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = BalaghatTheme.colors.primaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = removeExtractedFromDescription) {
+                                Text(
+                                    text = stringResource(R.string.action_remove_from_text),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = highlightTextColor
+                                )
+                            }
+                            IconButton(
+                                onClick = { showCleanupPromptBanner = false },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = stringResource(R.string.action_cancel),
+                                    tint = BalaghatTheme.colors.secondaryText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
                 AnimatedVisibility(visible = liveSuggestedCoordinates.isNotEmpty()) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         HorizontalDivider(thickness = 0.6.dp, color = BalaghatTheme.colors.divider)
@@ -421,13 +548,7 @@ fun ReportEditorScreen(
                         )
                     }
                     IconButton(
-                        onClick = {
-                            if (uiState.locations.size >= ReportLimits.MAX_LOCATIONS_PER_REPORT) {
-                                scope.launch { snackbarHostState.showSnackbar(locationLimitMsg) }
-                            } else {
-                                showLocationSheet = true
-                            }
-                        }
+                        onClick = { showLocationSheet = true }
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.LocationOn,
@@ -754,226 +875,303 @@ fun ReportEditorScreen(
                 }
             )
 
+            val hasLocationsSection = uiState.locations.isNotEmpty() || uiState.isResolvingLocation
+            val hasAttachmentsSection = uiState.attachments.isNotEmpty()
+            val sectionCardColor = if (BalaghatTheme.colors.isDark) {
+                BalaghatTheme.colors.selectedTabSurface
+            } else {
+                BalaghatTheme.colors.background
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .padding(top = 12.dp, bottom = 24.dp)
             ) {
-                BasicTextField(
-                    value = uiState.title,
-                    onValueChange = viewModel::updateTitle,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = BalaghatTheme.colors.primaryText
-                    ),
-                    cursorBrush = SolidColor(BalaghatTheme.colors.accent),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = ImeAction.Next
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                    decorationBox = { innerTextField ->
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            if (uiState.title.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                ) {
+                    BasicTextField(
+                        value = uiState.title,
+                        onValueChange = viewModel::updateTitle,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = BalaghatTheme.colors.primaryText
+                        ),
+                        cursorBrush = SolidColor(BalaghatTheme.colors.accent),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Next
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                        decorationBox = { innerTextField ->
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                if (uiState.title.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.hint_report_title),
+                                        style = MaterialTheme.typography.headlineMedium.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = BalaghatTheme.colors.secondaryText.copy(alpha = 0.65f)
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(thickness = 0.8.dp, color = BalaghatTheme.colors.divider)
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = BalaghatTheme.colors.decorativeNavy,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { showTypeSheet = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
-                                    text = stringResource(R.string.hint_report_title),
-                                    style = MaterialTheme.typography.headlineMedium.copy(
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = BalaghatTheme.colors.secondaryText.copy(alpha = 0.65f)
+                                    text = selectedTypeName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = BalaghatTheme.colors.primaryText
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = BalaghatTheme.colors.primaryText,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
-                            innerTextField()
+                        }
+
+                        Surface(
+                            shape = CircleShape,
+                            color = BalaghatTheme.colors.decorativeNavy,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { showSourceSheet = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = selectedSourceName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (uiState.selectedSourceId != null) {
+                                        BalaghatTheme.colors.primaryText
+                                    } else {
+                                        BalaghatTheme.colors.secondaryText
+                                    }
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = if (uiState.selectedSourceId != null) {
+                                        BalaghatTheme.colors.primaryText
+                                    } else {
+                                        BalaghatTheme.colors.secondaryText
+                                    },
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
-                )
 
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(thickness = 0.8.dp, color = BalaghatTheme.colors.divider)
-                Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = BalaghatTheme.colors.decorativeNavy,
+                    BasicTextField(
+                        value = descriptionField,
+                        onValueChange = { incoming ->
+                            val formatted = ListFormattingUtils.handleTextChangeWithAutoList(
+                                previous = descriptionField,
+                                incoming = incoming
+                            )
+                            descriptionField = formatted
+                            viewModel.updateDescription(formatted.text)
+                        },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            lineHeight = 26.sp,
+                            color = BalaghatTheme.colors.primaryText
+                        ),
+                        cursorBrush = SolidColor(BalaghatTheme.colors.accent),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences
+                        ),
+                        visualTransformation = coordinateHighlightTransformation,
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { showTypeSheet = true }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = selectedTypeName,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = BalaghatTheme.colors.primaryText
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.Outlined.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = BalaghatTheme.colors.primaryText,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            .fillMaxWidth()
+                            .heightIn(min = 180.dp)
+                            .focusRequester(descriptionFocusRequester),
+                        decorationBox = { innerTextField ->
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                if (descriptionField.text.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.hint_report_description),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = BalaghatTheme.colors.secondaryText.copy(alpha = 0.7f)
+                                    )
+                                }
+                                innerTextField()
+                            }
                         }
-                    }
+                    )
+                }
 
-                    Surface(
-                        shape = CircleShape,
-                        color = BalaghatTheme.colors.decorativeNavy,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { showSourceSheet = true }
+                if (hasLocationsSection) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    OneUiCard(
+                        containerColor = sectionCardColor,
+                        cornerRadius = BalaghatDimens.CompactCardCornerRadius,
+                        contentPaddingVertical = 8.dp
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = selectedSourceName,
+                                text = stringResource(R.string.label_locations),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (uiState.selectedSourceId != null) {
-                                    BalaghatTheme.colors.primaryText
-                                } else {
-                                    BalaghatTheme.colors.secondaryText
+                                color = BalaghatTheme.colors.secondaryText
+                            )
+                            if (highlightedRangesInDescription.isNotEmpty() && !showCleanupPromptBanner) {
+                                TextButton(onClick = removeExtractedFromDescription) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteSweep,
+                                        contentDescription = null,
+                                        tint = highlightTextColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(R.string.action_remove_from_text),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = highlightTextColor
+                                    )
+                                }
+                            }
+                        }
+                        uiState.locations.forEachIndexed { index, location ->
+                            ReportLocationListRow(
+                                location = location,
+                                onClick = { editingLocationIndex = index },
+                                trailingContent = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = {
+                                                if (!openCoordinatesInMaps(
+                                                        context = context,
+                                                        appLockManager = appLockManager,
+                                                        latitude = location.latitude,
+                                                        longitude = location.longitude,
+                                                        label = location.name
+                                                    )
+                                                ) {
+                                                    scope.launch { snackbarHostState.showSnackbar(noMapsAppMsg) }
+                                                }
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                                contentDescription = stringResource(R.string.label_open_in_maps),
+                                                tint = BalaghatTheme.colors.accent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { viewModel.removeLocation(index) }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Close,
+                                                contentDescription = null,
+                                                tint = BalaghatTheme.colors.secondaryText,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.Outlined.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = if (uiState.selectedSourceId != null) {
-                                    BalaghatTheme.colors.primaryText
-                                } else {
-                                    BalaghatTheme.colors.secondaryText
-                                },
-                                modifier = Modifier.size(16.dp)
-                            )
+                            if (index < uiState.locations.lastIndex || uiState.isResolvingLocation) {
+                                OneUiDivider()
+                            }
+                        }
+                        if (uiState.isResolvingLocation) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = BalaghatTheme.colors.accent
+                                )
+                            }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
-
-                BasicTextField(
-                    value = descriptionField,
-                    onValueChange = { incoming ->
-                        val formatted = ListFormattingUtils.handleTextChangeWithAutoList(
-                            previous = descriptionField,
-                            incoming = incoming
-                        )
-                        descriptionField = formatted
-                        viewModel.updateDescription(formatted.text)
-                    },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        lineHeight = 26.sp,
-                        color = BalaghatTheme.colors.primaryText
-                    ),
-                    cursorBrush = SolidColor(BalaghatTheme.colors.accent),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 180.dp)
-                        .focusRequester(descriptionFocusRequester),
-                    decorationBox = { innerTextField ->
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            if (descriptionField.text.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.hint_report_description),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = BalaghatTheme.colors.secondaryText.copy(alpha = 0.7f)
-                                )
-                            }
-                            innerTextField()
-                        }
-                    }
-                )
-
-                if (uiState.attachments.isNotEmpty()) {
+                if (hasAttachmentsSection) {
                     val editorImagePaths = remember(uiState.attachments) {
                         uiState.attachments
                             .filter { it.kind == AttachmentKind.IMAGE }
                             .map { it.filePath }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        itemsIndexed(uiState.attachments) { index, attachment ->
-                            EditorAttachmentChip(
-                                attachment = attachment,
-                                formattedSize = viewModel.formatAttachmentSize(attachment.sizeBytes),
-                                onClick = {
-                                    if (attachment.kind == AttachmentKind.IMAGE) {
-                                        val imgIndex = editorImagePaths.indexOf(attachment.filePath)
-                                        galleryStartIndex = imgIndex.coerceAtLeast(0)
-                                    } else {
-                                        val uri = viewModel.createAttachmentContentUri(attachment.filePath)
-                                        if (uri == null) {
-                                            scope.launch { snackbarHostState.showSnackbar(noFileAppMsg) }
-                                        } else {
-                                            val mime = viewModel.resolveAttachmentMimeType(attachment.filePath)
-                                            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                                                setDataAndType(uri, mime)
-                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            }
-                                            val opened = appLockManager.startExternalActivitySafely(
-                                                context = context,
-                                                intent = viewIntent
-                                            )
-                                            if (!opened) {
-                                                scope.launch { snackbarHostState.showSnackbar(noFileAppMsg) }
-                                            }
-                                        }
+                    Spacer(modifier = Modifier.height(if (hasLocationsSection) 12.dp else 16.dp))
+                    ReportAttachmentsGridCard(
+                        attachments = uiState.attachments,
+                        formatSize = viewModel::formatAttachmentSize,
+                        onItemClick = { _, attachment ->
+                            if (attachment.kind == AttachmentKind.IMAGE) {
+                                val imgIndex = editorImagePaths.indexOf(attachment.filePath)
+                                galleryStartIndex = imgIndex.coerceAtLeast(0)
+                            } else {
+                                val uri = viewModel.createAttachmentContentUri(attachment.filePath)
+                                if (uri == null) {
+                                    scope.launch { snackbarHostState.showSnackbar(noFileAppMsg) }
+                                } else {
+                                    val mime = viewModel.resolveAttachmentMimeType(attachment.filePath)
+                                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri, mime)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
-                                },
-                                onRemove = { viewModel.removeAttachment(index) }
-                            )
-                        }
-                    }
-                }
-
-                if (uiState.locations.isNotEmpty() || uiState.isResolvingLocation) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        uiState.locations.forEachIndexed { index, location ->
-                            EditorLocationChip(
-                                location = location,
-                                onClick = { editingLocationIndex = index },
-                                onRemove = { viewModel.removeLocation(index) }
-                            )
-                        }
-                        if (uiState.isResolvingLocation) {
-                            Surface(
-                                shape = CircleShape,
-                                color = BalaghatTheme.colors.tabContainer
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(14.dp),
-                                        strokeWidth = 2.dp,
-                                        color = BalaghatTheme.colors.accent
+                                    val opened = appLockManager.startExternalActivitySafely(
+                                        context = context,
+                                        intent = viewIntent
                                     )
+                                    if (!opened) {
+                                        scope.launch { snackbarHostState.showSnackbar(noFileAppMsg) }
+                                    }
                                 }
                             }
-                        }
-                    }
+                        },
+                        onRemoveItem = { index, _ ->
+                            viewModel.removeAttachment(index)
+                        },
+                        cardContainerColor = sectionCardColor,
+                        tileContainerColor = BalaghatTheme.colors.card,
+                        cardCornerRadius = BalaghatDimens.CompactCardCornerRadius,
+                        tileCornerRadius = BalaghatDimens.TileCornerRadius
+                    )
                 }
             }
         }
@@ -1178,7 +1376,6 @@ fun ReportEditorScreen(
                         showLocationSheet = false
                         if (viewModel.hasLocationPermission()) {
                             viewModel.addCurrentLocation(
-                                onLimitReached = { scope.launch { snackbarHostState.showSnackbar(locationLimitMsg) } },
                                 onUnavailable = { scope.launch { snackbarHostState.showSnackbar(locationUnavailableMsg) } }
                             )
                         } else {
@@ -1229,9 +1426,9 @@ fun ReportEditorScreen(
     val editIndex = editingLocationIndex
     val editingLocation = editIndex?.let { uiState.locations.getOrNull(it) }
     if (showManualCoordinatesDialog || editingLocation != null) {
-        ManualCoordinatesDialog(
+        CoordinatesEntryDialog(
             initialLocation = editingLocation,
-            onConfirm = { lat, lon, name ->
+            onConfirm = { lat, lon, name, formatKind, formattedText ->
                 showManualCoordinatesDialog = false
                 if (editIndex != null && editingLocation != null) {
                     editingLocationIndex = null
@@ -1239,14 +1436,17 @@ fun ReportEditorScreen(
                         index = editIndex,
                         latitude = lat,
                         longitude = lon,
-                        name = name
+                        name = name,
+                        formatKind = formatKind,
+                        formattedText = formattedText
                     )
                 } else {
                     viewModel.addLocation(
                         latitude = lat,
                         longitude = lon,
                         name = name,
-                        onLimitReached = { scope.launch { snackbarHostState.showSnackbar(locationLimitMsg) } }
+                        formatKind = formatKind,
+                        formattedText = formattedText
                     )
                 }
             },
@@ -1274,11 +1474,12 @@ fun ReportEditorScreen(
             candidates = reviewCandidates,
             onConfirm = { selectedLocations ->
                 extractCandidatesToReview = null
-                val added = viewModel.addExtractedLocations(
-                    items = selectedLocations,
-                    onLimitReached = { scope.launch { snackbarHostState.showSnackbar(locationLimitMsg) } }
-                )
+                val added = viewModel.addExtractedLocations(items = selectedLocations)
                 if (added > 0) {
+                    val updatedTargets = (uiState.locations + selectedLocations).map { it.latitude to it.longitude }
+                    if (CoordinatesUtils.findMatchingCoordinateRanges(descriptionField.text, updatedTargets).isNotEmpty()) {
+                        showCleanupPromptBanner = true
+                    }
                     scope.launch {
                         snackbarHostState.showSnackbar(String.format(extractAddedTemplate, added))
                     }
@@ -1446,149 +1647,6 @@ fun ReportEditorScreen(
     }
 }
 
-@Composable
-private fun EditorAttachmentChip(
-    attachment: ReportAttachment,
-    formattedSize: String?,
-    onClick: () -> Unit,
-    onRemove: () -> Unit
-) {
-    val boxModifier = if (attachment.kind == AttachmentKind.IMAGE) {
-        Modifier.size(82.dp)
-    } else {
-        Modifier
-            .height(82.dp)
-            .widthIn(min = 104.dp, max = 148.dp)
-    }
-    Box(modifier = boxModifier) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = BalaghatTheme.colors.tabContainer,
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(16.dp))
-                .clickable(onClick = onClick)
-        ) {
-            if (attachment.kind == AttachmentKind.IMAGE) {
-                AsyncImage(
-                    model = File(attachment.filePath),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Description,
-                        contentDescription = null,
-                        tint = BalaghatTheme.colors.primaryText,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = attachment.resolvedDisplayName(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BalaghatTheme.colors.primaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (formattedSize != null) {
-                        Text(
-                            text = formattedSize,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = BalaghatTheme.colors.secondaryText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-
-        Surface(
-            shape = CircleShape,
-            color = BalaghatTheme.colors.primaryText.copy(alpha = 0.85f),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(4.dp)
-                .size(20.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onRemove)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = null,
-                    tint = BalaghatTheme.colors.card,
-                    modifier = Modifier.size(12.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun EditorLocationChip(
-    location: ReportLocation,
-    onClick: () -> Unit,
-    onRemove: () -> Unit
-) {
-    val label = location.name?.takeIf { it.isNotBlank() }
-        ?: CoordinatesUtils.format(location.latitude, location.longitude)
-
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = BalaghatTheme.colors.decorativeNavy,
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.LocationOn,
-                contentDescription = null,
-                tint = BalaghatTheme.colors.primaryText,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = BalaghatTheme.colors.primaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Icon(
-                imageVector = Icons.Outlined.Edit,
-                contentDescription = null,
-                tint = BalaghatTheme.colors.secondaryText,
-                modifier = Modifier.size(13.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Icon(
-                imageVector = Icons.Outlined.Close,
-                contentDescription = null,
-                tint = BalaghatTheme.colors.secondaryText,
-                modifier = Modifier
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onRemove)
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TypePickerSheet(
@@ -1751,137 +1809,45 @@ private fun NewCategoryDialog(
     )
 }
 
-@Composable
-private fun ManualCoordinatesDialog(
-    initialLocation: ReportLocation? = null,
-    onConfirm: (latitude: Double, longitude: Double, name: String?) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var latitudeText by remember(initialLocation) {
-        mutableStateOf(initialLocation?.latitude?.toString().orEmpty())
-    }
-    var longitudeText by remember(initialLocation) {
-        mutableStateOf(initialLocation?.longitude?.toString().orEmpty())
-    }
-    var locationName by remember(initialLocation) {
-        mutableStateOf(initialLocation?.name.orEmpty())
-    }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    val invalidCoordinatesMsg = stringResource(R.string.error_invalid_coordinates)
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = BalaghatTheme.colors.card,
-        title = {
-            Text(
-                text = if (initialLocation != null) {
-                    stringResource(R.string.edit_coordinates_title)
-                } else {
-                    stringResource(R.string.label_manual_coordinates)
-                },
-                color = BalaghatTheme.colors.primaryText
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = latitudeText,
-                    onValueChange = { input ->
-                        val parsedPair = CoordinatesUtils.parsePair(input)
-                        if (parsedPair != null) {
-                            latitudeText = parsedPair.first.toString()
-                            longitudeText = parsedPair.second.toString()
-                        } else {
-                            latitudeText = input
-                        }
-                        errorMessage = null
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Text,
-                        imeAction = ImeAction.Next
+private class CoordinateHighlightTransformation(
+    private val ranges: List<IntRange>,
+    private val highlightBackground: Color,
+    private val highlightTextColor: Color
+) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        if (ranges.isEmpty() || text.isEmpty()) {
+            return TransformedText(text, OffsetMapping.Identity)
+        }
+        val builder = AnnotatedString.Builder(text)
+        for (range in ranges) {
+            val start = range.first.coerceIn(0, text.length)
+            val end = (range.last + 1).coerceIn(start, text.length)
+            if (start < end) {
+                builder.addStyle(
+                    style = SpanStyle(
+                        background = highlightBackground,
+                        color = highlightTextColor,
+                        fontWeight = FontWeight.Medium,
+                        textDecoration = TextDecoration.Underline
                     ),
-                    label = {
-                        Text(
-                            text = stringResource(R.string.label_latitude),
-                            color = BalaghatTheme.colors.secondaryText
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = longitudeText,
-                    onValueChange = { input ->
-                        longitudeText = input
-                        errorMessage = null
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Text,
-                        imeAction = ImeAction.Next
-                    ),
-                    label = {
-                        Text(
-                            text = stringResource(R.string.label_longitude),
-                            color = BalaghatTheme.colors.secondaryText
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = locationName,
-                    onValueChange = { locationName = it },
-                    singleLine = true,
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.hint_location_name),
-                            color = BalaghatTheme.colors.secondaryText
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (!errorMessage.isNullOrBlank()) {
-                    Text(
-                        text = errorMessage.orEmpty(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = BalaghatTheme.colors.accent
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val singlePair = if (longitudeText.isBlank()) {
-                        CoordinatesUtils.parsePair(latitudeText)
-                    } else {
-                        null
-                    }
-                    val lat = singlePair?.first ?: CoordinatesUtils.parseNumber(latitudeText)
-                    val lon = singlePair?.second ?: CoordinatesUtils.parseNumber(longitudeText)
-                    if (lat != null && lon != null &&
-                        CoordinatesUtils.isValidLatitude(lat) &&
-                        CoordinatesUtils.isValidLongitude(lon)
-                    ) {
-                        onConfirm(lat, lon, locationName.trim().ifBlank { null })
-                    } else {
-                        errorMessage = invalidCoordinatesMsg
-                    }
-                }
-            ) {
-                Text(
-                    text = stringResource(R.string.action_save),
-                    color = BalaghatTheme.colors.accent
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    text = stringResource(R.string.action_cancel),
-                    color = BalaghatTheme.colors.secondaryText
+                    start = start,
+                    end = end
                 )
             }
         }
-    )
+        return TransformedText(builder.toAnnotatedString(), OffsetMapping.Identity)
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is CoordinateHighlightTransformation &&
+            ranges == other.ranges &&
+            highlightBackground == other.highlightBackground &&
+            highlightTextColor == other.highlightTextColor
+
+    override fun hashCode(): Int {
+        var result = ranges.hashCode()
+        result = 31 * result + highlightBackground.hashCode()
+        result = 31 * result + highlightTextColor.hashCode()
+        return result
+    }
 }

@@ -112,7 +112,6 @@ class ReportRepositoryImpl @Inject constructor(
         locations: List<ReportLocation>,
         attachments: List<ReportAttachment>
     ): Long {
-        val cappedLocations = locations.take(ReportLimits.MAX_LOCATIONS_PER_REPORT)
         val cappedAttachments = attachments.take(ReportLimits.MAX_ATTACHMENTS_PER_REPORT)
         var removedFilePaths: List<String> = emptyList()
 
@@ -129,10 +128,10 @@ class ReportRepositoryImpl @Inject constructor(
                 report.id
             }
 
-            if (cappedLocations.isNotEmpty()) {
-                locationDao.insertAll(
-                    cappedLocations.map { it.copy(id = 0L).toEntity(reportId) }
-                )
+            if (locations.isNotEmpty()) {
+                locations.map { it.copy(id = 0L).toEntity(reportId) }
+                    .chunked(100)
+                    .forEach { batch -> locationDao.insertAll(batch) }
             }
             if (cappedAttachments.isNotEmpty()) {
                 attachmentDao.insertAll(

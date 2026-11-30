@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Source
 import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -65,11 +66,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.example.balaghat_app.R
+import com.example.balaghat_app.data.export.ExcelImportPreview
 import com.example.balaghat_app.data.export.ExportFormat
 import com.example.balaghat_app.domain.model.ReportFilter
 import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.util.DateTimeUtils
+import com.example.balaghat_app.ui.components.ExcelImportPreviewDialog
 import com.example.balaghat_app.ui.components.OneUiCapsuleTabs
 import com.example.balaghat_app.ui.components.OneUiDivider
 import com.example.balaghat_app.ui.components.OneUiListRow
@@ -110,6 +113,7 @@ fun ReportsScreen(
 
     var showSearchFilterSheet by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
+    var excelImportPreview by remember { mutableStateOf<ExcelImportPreview?>(null) }
     var showBulkDeleteDialog by remember { mutableStateOf(false) }
     var showBulkTypeSheet by remember { mutableStateOf(false) }
     var showBulkSourceSheet by remember { mutableStateOf(false) }
@@ -134,6 +138,10 @@ fun ReportsScreen(
     val withoutLocationLabel = stringResource(R.string.label_without_location_only)
     val bulkDeletedTemplate = stringResource(R.string.bulk_deleted_success)
     val bulkUpdatedTemplate = stringResource(R.string.bulk_updated_success)
+    val importExcelSuccessTemplate = stringResource(R.string.import_excel_success)
+    val importExcelSkippedTemplate = stringResource(R.string.import_excel_success_with_skipped)
+    val importExcelEmptyMsg = stringResource(R.string.import_excel_empty)
+    val importExcelErrorMsg = stringResource(R.string.import_excel_error)
 
     val filterSummary = remember(filter, types, sources, withoutLocationLabel) {
         buildFilterSummary(
@@ -178,6 +186,20 @@ fun ReportsScreen(
     val pdfExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(ExportFormat.PDF.mimeType)
     ) { uri -> handleExportDestination(ExportFormat.PDF, uri) }
+
+    val excelImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.inspectExcelImport(
+                sourceUri = uri,
+                untitledLabel = untitledLabel,
+                onPreview = { preview -> excelImportPreview = preview },
+                onEmpty = { scope.launch { snackbarHostState.showSnackbar(importExcelEmptyMsg) } },
+                onError = { scope.launch { snackbarHostState.showSnackbar(importExcelErrorMsg) } }
+            )
+        }
+    }
 
     val tabTitles = listOf(
         stringResource(R.string.tab_lists),
@@ -244,14 +266,7 @@ fun ReportsScreen(
                     actions = {
                         IconButton(
                             enabled = !isExporting,
-                            onClick = {
-                                viewModel.checkCanExport(
-                                    onReady = { showExportSheet = true },
-                                    onEmpty = {
-                                        scope.launch { snackbarHostState.showSnackbar(exportEmptyMsg) }
-                                    }
-                                )
-                            }
+                            onClick = { showExportSheet = true }
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.FileDownload,
@@ -389,17 +404,70 @@ fun ReportsScreen(
         ExportFormatSheet(
             onSelectFormat = { format ->
                 showExportSheet = false
-                val stamp = LocalDateTime.now().format(
-                    DateTimeFormatter.ofPattern("yyyyMMdd_HHmm", Locale.US)
+                viewModel.checkCanExport(
+                    onReady = {
+                        val stamp = LocalDateTime.now().format(
+                            DateTimeFormatter.ofPattern("yyyyMMdd_HHmm", Locale.US)
+                        )
+                        val fileName = "balaghat_export_$stamp.${format.extension}"
+                        when (format) {
+                            ExportFormat.ZIP -> appLockManager.launchExternalSafely(zipExportLauncher, fileName)
+                            ExportFormat.EXCEL -> appLockManager.launchExternalSafely(excelExportLauncher, fileName)
+                            ExportFormat.PDF -> appLockManager.launchExternalSafely(pdfExportLauncher, fileName)
+                        }
+                    },
+                    onEmpty = {
+                        scope.launch { snackbarHostState.showSnackbar(exportEmptyMsg) }
+                    }
                 )
-                val fileName = "balaghat_export_$stamp.${format.extension}"
-                when (format) {
-                    ExportFormat.ZIP -> appLockManager.launchExternalSafely(zipExportLauncher, fileName)
-                    ExportFormat.EXCEL -> appLockManager.launchExternalSafely(excelExportLauncher, fileName)
-                    ExportFormat.PDF -> appLockManager.launchExternalSafely(pdfExportLauncher, fileName)
+            },
+            onImportExcel = if (!isSelectionMode) {
+                {
+                    showExportSheet = false
+                    appLockManager.launchExternalSafely(
+                        excelImportLauncher,
+                        arrayOf(
+                            ExportFormat.EXCEL.mimeType,
+                            "application/octet-stream",
+                            "*/*"
+                        )
+                    )
                 }
+            } else {
+                null
             },
             onDismiss = { showExportSheet = false }
+        )
+    }
+
+    val pendingImport = excelImportPreview
+    if (pendingImport != null) {
+        ExcelImportPreviewDialog(
+            preview = pendingImport,
+            onConfirm = { skipDuplicates ->
+                excelImportPreview = null
+                viewModel.executeExcelImport(
+                    preview = pendingImport,
+                    skipDuplicates = skipDuplicates,
+                    onSuccess = { res ->
+                        view.performLightConfirmHaptic()
+                        val msg = if (res.skippedDuplicatesCount > 0) {
+                            String.format(
+                                importExcelSkippedTemplate,
+                                res.importedCount,
+                                res.skippedDuplicatesCount
+                            )
+                        } else {
+                            String.format(importExcelSuccessTemplate, res.importedCount)
+                        }
+                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                    },
+                    onError = {
+                        scope.launch { snackbarHostState.showSnackbar(importExcelErrorMsg) }
+                    }
+                )
+            },
+            onDismiss = { excelImportPreview = null }
         )
     }
 
@@ -636,6 +704,7 @@ private fun BulkActionItem(
 @Composable
 private fun ExportFormatSheet(
     onSelectFormat: (ExportFormat) -> Unit,
+    onImportExcel: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -683,6 +752,16 @@ private fun ExportFormatSheet(
                 showChevron = false,
                 onClick = { onSelectFormat(ExportFormat.PDF) }
             )
+            if (onImportExcel != null) {
+                OneUiDivider()
+                OneUiListRow(
+                    title = stringResource(R.string.action_import_excel),
+                    subtitle = stringResource(R.string.import_excel_sub),
+                    leadingIcon = Icons.Outlined.UploadFile,
+                    showChevron = false,
+                    onClick = onImportExcel
+                )
+            }
         }
     }
 }

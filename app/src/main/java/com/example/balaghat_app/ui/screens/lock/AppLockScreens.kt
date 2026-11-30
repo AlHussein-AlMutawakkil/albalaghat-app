@@ -43,8 +43,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -83,6 +81,7 @@ import com.example.balaghat_app.domain.model.LockCredentialType
 import com.example.balaghat_app.domain.security.LockCredentialHelper
 import com.example.balaghat_app.ui.components.OneUiCard
 import com.example.balaghat_app.ui.components.OneUiDivider
+import com.example.balaghat_app.ui.components.OneUiSwitch
 import com.example.balaghat_app.ui.components.OneUiListRow
 import com.example.balaghat_app.ui.components.OneUiSelectionRow
 import com.example.balaghat_app.ui.components.OneUiTopBar
@@ -318,7 +317,7 @@ fun AppLockSettingsScreen(
                                     }
                                 },
                                 trailingContent = {
-                                    Switch(
+                                    OneUiSwitch(
                                         checked = biometricChecked,
                                         onCheckedChange = { enable ->
                                             if (enable) {
@@ -343,14 +342,7 @@ fun AppLockSettingsScreen(
                                             } else {
                                                 verifyAction = SettingsVerifyAction.DisableBiometric(activeCredentialType)
                                             }
-                                        },
-                                        colors = SwitchDefaults.colors(
-                                            checkedTrackColor = BalaghatTheme.colors.switchCheckedTrack,
-                                            checkedThumbColor = BalaghatTheme.colors.switchCheckedThumb,
-                                            uncheckedTrackColor = BalaghatTheme.colors.switchUncheckedTrack,
-                                            uncheckedThumbColor = BalaghatTheme.colors.switchUncheckedThumb,
-                                            uncheckedBorderColor = Color.Transparent
-                                        )
+                                        }
                                     )
                                 }
                             )

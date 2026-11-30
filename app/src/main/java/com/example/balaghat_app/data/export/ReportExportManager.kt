@@ -87,8 +87,9 @@ class ReportExportManager @Inject constructor(
 
         val rows = reports.map { item ->
             val locationsText = item.locations.joinToString(" | ") { loc ->
-                val coords = CoordinatesUtils.format(loc.latitude, loc.longitude)
-                if (!loc.name.isNullOrBlank()) "${loc.name} ($coords)" else coords
+                val coords = loc.resolvedCoordinateText()
+                val badge = "[${loc.formatKind.shortBadge()}]"
+                if (!loc.name.isNullOrBlank()) "${loc.name} ($coords) $badge" else "$coords $badge"
             }
             listOf(
                 DateTimeUtils.formatDate(item.report.reportDate),
@@ -252,8 +253,9 @@ class ReportExportManager @Inject constructor(
                     val locText = if (item.locations.isNotEmpty()) {
                         val prefix = if (isArabic) "الإحداثيات: " else "Coordinates: "
                         prefix + item.locations.joinToString(" | ") { loc ->
-                            val coords = CoordinatesUtils.format(loc.latitude, loc.longitude)
-                            if (!loc.name.isNullOrBlank()) "${loc.name} ($coords)" else coords
+                            val coords = loc.resolvedCoordinateText()
+                            val badge = "[${loc.formatKind.shortBadge()}]"
+                            if (!loc.name.isNullOrBlank()) "$badge ${loc.name} · $coords" else "$badge $coords"
                         }
                     } else null
                     val locLayout = locText?.let { buildLayout(it, metaPaint, contentWidth, textDir) }

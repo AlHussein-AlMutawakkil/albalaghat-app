@@ -2,6 +2,7 @@ package com.example.balaghat_app
 
 import com.example.balaghat_app.domain.util.CoordinateFormatKind
 import com.example.balaghat_app.domain.util.CoordinatesUtils
+import com.example.balaghat_app.domain.util.GridCoordinateConverter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -92,5 +93,178 @@ class CoordinatesUtilsTest {
         assertEquals(CoordinateFormatKind.DD, extracted[3].formatKind)
         assertEquals(18.21640, extracted[3].latitude, 0.00001)
         assertEquals(42.50530, extracted[3].longitude, 0.00001)
+    }
+
+    @Test
+    fun gridConverter_convertsScreenshotVectorsAccuratelyBetweenDdUtmMgrsDms() {
+        val lat = 13.626084
+        val lon = 44.094411
+
+        val utm = GridCoordinateConverter.toUtm(lat, lon)
+        assertNotNull(utm)
+        assertEquals(38, utm!!.zone)
+        assertEquals('P', utm.band)
+        assertEquals(402045.0, utm.easting, 2.0)
+        assertEquals(1506556.0, utm.northing, 2.0)
+
+        val fromUtm = GridCoordinateConverter.utmToLatLon(38, 'P', 402045.0, 1506556.0)
+        assertNotNull(fromUtm)
+        assertEquals(lat, fromUtm!!.first, 0.0001)
+        assertEquals(lon, fromUtm.second, 0.0001)
+
+        val mgrs = GridCoordinateConverter.toMgrs(lat, lon, precision = 5)
+        assertNotNull(mgrs)
+        assertEquals(38, mgrs!!.zone)
+        assertEquals('P', mgrs.band)
+        assertEquals("MA", mgrs.square100k)
+        assertEquals(2045, mgrs.easting)
+        assertEquals(6556, mgrs.northing)
+        assertEquals("38P MA 02045 06556", mgrs.format())
+
+        val fromMgrs = GridCoordinateConverter.mgrsToLatLon(38, 'P', "MA", "02045", "06556")
+        assertNotNull(fromMgrs)
+        assertEquals(lat, fromMgrs!!.first, 0.0001)
+        assertEquals(lon, fromMgrs.second, 0.0001)
+    }
+
+    @Test
+    fun gridConverter_handlesSouthernHemisphereUtmAndMgrs() {
+        val lat = -33.8688
+        val lon = 151.2093
+        val utm = GridCoordinateConverter.toUtm(lat, lon)!!
+        assertEquals(56, utm.zone)
+        assertEquals('H', utm.band)
+        val backUtm = GridCoordinateConverter.utmToLatLon(utm.zone, utm.band, utm.easting, utm.northing)!!
+        assertEquals(lat, backUtm.first, 0.0001)
+        assertEquals(lon, backUtm.second, 0.0001)
+
+        val mgrs = GridCoordinateConverter.toMgrs(lat, lon)!!
+        val backMgrs = GridCoordinateConverter.mgrsToLatLon(
+            mgrs.zone,
+            mgrs.band,
+            mgrs.square100k,
+            "%05d".format(mgrs.easting),
+            "%05d".format(mgrs.northing)
+        )!!
+        assertEquals(lat, backMgrs.first, 0.0001)
+        assertEquals(lon, backMgrs.second, 0.0001)
+    }
+
+    @Test
+    fun extractFromText_detectsMgrsAndUtmAlongSideOtherFormats() {
+        val text = """
+            النقطة أ: 38P MA 02045 06556
+            النقطة ب: 38 P 402100 1506900
+            النقطة ج: 24°42'49.0" N 46°40'31.1" E
+        """.trimIndent()
+        val extracted = CoordinatesUtils.extractFromText(text)
+        assertEquals(3, extracted.size)
+        assertEquals(CoordinateFormatKind.MGRS, extracted[0].formatKind)
+        assertEquals(CoordinateFormatKind.UTM, extracted[1].formatKind)
+        assertEquals(CoordinateFormatKind.DMS, extracted[2].formatKind)
+    }
+
+    @Test
+    fun splitVerticalLines_splitsAllSixCoordinateFormatsCleanly() {
+        assertEquals(
+            "13.626084° N" to "44.094411° E",
+            CoordinatesUtils.splitVerticalLines(
+                rawText = "13.626084° N 44.094411° E",
+                kind = CoordinateFormatKind.DD,
+                latitude = 13.626084,
+                longitude = 44.094411
+            )
+        )
+        assertEquals(
+            "24°42.816'N" to "46°40.518'E",
+            CoordinatesUtils.splitVerticalLines(
+                rawText = "24°42.816'N 46°40.518'E",
+                kind = CoordinateFormatKind.DDM,
+                latitude = 24.7136,
+                longitude = 46.6753
+            )
+        )
+        assertEquals(
+            "N 24° 42' 49\"" to "E 46° 40' 31\"",
+            CoordinatesUtils.splitVerticalLines(
+                rawText = """N 24° 42' 49" E 46° 40' 31"""",
+                kind = CoordinateFormatKind.DMS,
+                latitude = 24.7136,
+                longitude = 46.6753
+            )
+        )
+        assertEquals(
+            "38 P 402045" to "1506556",
+            CoordinatesUtils.splitVerticalLines(
+                rawText = "38 P 402045 1506556",
+                kind = CoordinateFormatKind.UTM,
+                latitude = 13.626084,
+                longitude = 44.094411
+            )
+        )
+        assertEquals(
+            "38P MA 02045" to "06556",
+            CoordinatesUtils.splitVerticalLines(
+                rawText = "38P MA 02045 06556",
+                kind = CoordinateFormatKind.MGRS,
+                latitude = 13.626084,
+                longitude = 44.094411
+            )
+        )
+        assertEquals(
+            "38P MA 02045" to "06556",
+            CoordinatesUtils.splitVerticalLines(
+                rawText = "38PMA0204506556",
+                kind = CoordinateFormatKind.MGRS,
+                latitude = 13.626084,
+                longitude = 44.094411
+            )
+        )
+        assertEquals(
+            "24.71360" to "46.67530",
+            CoordinatesUtils.splitVerticalLines(
+                rawText = "https://maps.google.com/?q=24.71360,46.67530",
+                kind = CoordinateFormatKind.LINK,
+                latitude = 24.7136,
+                longitude = 46.6753
+            )
+        )
+    }
+
+    @Test
+    fun findMatchingRangesAndRemoveFromText_removesOnlyExtractedCoordinatesCleanly() {
+        val text = """
+            تم رصد الموقع في القطاع الشمالي
+            https://maps.google.com/?q=24.71360,46.67530&z=15
+            تفاصيل أخرى قرب 18.21640° N 42.50530° E للمتابعة
+            - 38P MA 02045 06556
+        """.trimIndent()
+
+        // Only match the map URL and MGRS point, leave the untouched DD coordinate intact
+        val ranges = CoordinatesUtils.findMatchingCoordinateRanges(
+            rawText = text,
+            targets = listOf(
+                24.71360 to 46.67530,
+                GridCoordinateConverter.mgrsToLatLon(38, 'P', "MA", "02045", "06556")!!
+            )
+        )
+        assertEquals(2, ranges.size)
+        assertEquals(
+            "https://maps.google.com/?q=24.71360,46.67530&z=15",
+            text.substring(ranges[0].first, ranges[0].last + 1)
+        )
+        assertEquals(
+            "38P MA 02045 06556",
+            text.substring(ranges[1].first, ranges[1].last + 1)
+        )
+
+        val cleaned = CoordinatesUtils.removeRangesFromText(text, ranges)
+        assertEquals(
+            """
+            تم رصد الموقع في القطاع الشمالي
+            تفاصيل أخرى قرب 18.21640° N 42.50530° E للمتابعة
+            """.trimIndent(),
+            cleaned
+        )
     }
 }

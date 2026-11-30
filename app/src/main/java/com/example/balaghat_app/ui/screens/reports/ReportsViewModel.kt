@@ -7,6 +7,9 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.insertSeparators
 import androidx.paging.map
+import com.example.balaghat_app.data.export.ExcelImportManager
+import com.example.balaghat_app.data.export.ExcelImportPreview
+import com.example.balaghat_app.data.export.ExcelImportResult
 import com.example.balaghat_app.data.export.ExportFormat
 import com.example.balaghat_app.data.export.ReportExportManager
 import com.example.balaghat_app.domain.model.AppPreferences
@@ -49,7 +52,8 @@ class ReportsViewModel @Inject constructor(
     typeRepository: TypeRepository,
     sourceRepository: SourceRepository,
     preferencesRepository: PreferencesRepository,
-    private val exportManager: ReportExportManager
+    private val exportManager: ReportExportManager,
+    private val excelImportManager: ExcelImportManager
 ) : ViewModel() {
 
     private val _selectedTab = MutableStateFlow(0)
@@ -307,6 +311,43 @@ class ReportsViewModel @Inject constructor(
                 }
                 onSuccess(count)
             }.onFailure { onError() }
+        }
+    }
+
+    fun inspectExcelImport(
+        sourceUri: Uri,
+        untitledLabel: String,
+        onPreview: (ExcelImportPreview) -> Unit,
+        onEmpty: () -> Unit,
+        onError: () -> Unit
+    ) {
+        if (_isExporting.value) return
+        viewModelScope.launch {
+            _isExporting.value = true
+            val result = runCatching {
+                excelImportManager.inspectExcel(sourceUri, untitledLabel)
+            }
+            _isExporting.value = false
+            result.onSuccess { preview ->
+                if (preview.validReportsCount == 0) onEmpty() else onPreview(preview)
+            }.onFailure { onError() }
+        }
+    }
+
+    fun executeExcelImport(
+        preview: ExcelImportPreview,
+        skipDuplicates: Boolean,
+        onSuccess: (ExcelImportResult) -> Unit,
+        onError: () -> Unit
+    ) {
+        if (_isExporting.value) return
+        viewModelScope.launch {
+            _isExporting.value = true
+            val result = runCatching {
+                excelImportManager.importParsedExcel(preview, skipDuplicates)
+            }
+            _isExporting.value = false
+            result.onSuccess(onSuccess).onFailure { onError() }
         }
     }
 }
