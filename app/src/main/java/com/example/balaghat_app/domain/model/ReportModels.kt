@@ -228,6 +228,14 @@ enum class AutoBackupFrequency(val intervalHours: Long) {
     WEEKLY(168L)
 }
 
+enum class AutoBackupStatus {
+    NONE,
+    CREATED,
+    SKIPPED_NO_CHANGES,
+    FAILED,
+    NO_PERMISSION
+}
+
 data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val language: AppLanguage = AppLanguage.ARABIC,
@@ -245,7 +253,10 @@ data class AppPreferences(
     val autoBackupRetentionCount: Int = 5,
     val autoBackupFolderUri: String? = null,
     val autoBackupFolderLabel: String? = null,
-    val autoBackupIncludeAttachments: Boolean = true
+    val autoBackupIncludeAttachments: Boolean = true,
+    val autoBackupEncryptedPassword: String? = null,
+    val lastAutoBackupTimestampMillis: Long = 0L,
+    val lastAutoBackupStatus: AutoBackupStatus = AutoBackupStatus.NONE
 )
 
 enum class StatsPeriod {

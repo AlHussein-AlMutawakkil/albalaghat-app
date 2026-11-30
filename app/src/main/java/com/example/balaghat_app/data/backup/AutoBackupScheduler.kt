@@ -18,10 +18,10 @@ class AutoBackupScheduler @Inject constructor(
     fun syncSchedule(
         enabled: Boolean,
         frequency: AutoBackupFrequency,
-        hasFolder: Boolean
+        @Suppress("UNUSED_PARAMETER") hasFolder: Boolean = true
     ) {
         val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
-        if (!enabled || !hasFolder) {
+        if (!enabled) {
             scheduler.cancel(BACKUP_JOB_ID)
             return
         }

@@ -329,7 +329,7 @@ class ReportsViewModel @Inject constructor(
             }
             _isExporting.value = false
             result.onSuccess { preview ->
-                if (preview.validReportsCount == 0) onEmpty() else onPreview(preview)
+                if (!preview.hasAnyWorkbookData) onEmpty() else onPreview(preview)
             }.onFailure { onError() }
         }
     }

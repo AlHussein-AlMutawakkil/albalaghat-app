@@ -41,6 +41,12 @@ object XlsxReader {
     }
 
     fun readFirstSheet(inputStream: InputStream): XlsxSheetData {
+        val all = readAllSheets(inputStream)
+        return all.firstOrNull { sheet -> sheet.rows.any { row -> row.any { it.isNotBlank() } } }
+            ?: all.first()
+    }
+
+    fun readAllSheets(inputStream: InputStream): List<XlsxSheetData> {
         val entries = linkedMapOf<String, ByteArray>()
         ZipInputStream(inputStream).use { zip ->
             var entry = zip.nextEntry
@@ -58,22 +64,25 @@ object XlsxReader {
             }
         }
 
-        val (sheetName, sheetPath) = resolveFirstSheet(entries)
-        val sheetBytes = entries[sheetPath]
-            ?: error("Worksheet not found in XLSX archive")
-
+        val sheetTargets = resolveSheetTargets(entries)
         val sharedStrings = entries["xl/sharedStrings.xml"]?.let(::parseSharedStrings).orEmpty()
         val styleKinds = entries["xl/styles.xml"]?.let(::parseCellStyleKinds).orEmpty()
-        val rows = parseWorksheetRows(
-            xmlBytes = sheetBytes,
-            sharedStrings = sharedStrings,
-            styleKinds = styleKinds
-        )
 
-        return XlsxSheetData(
-            sheetName = sheetName,
-            rows = rows
-        )
+        val parsed = sheetTargets.mapNotNull { (sheetName, sheetPath) ->
+            val sheetBytes = entries[sheetPath] ?: return@mapNotNull null
+            val rows = parseWorksheetRows(
+                xmlBytes = sheetBytes,
+                sharedStrings = sharedStrings,
+                styleKinds = styleKinds
+            )
+            XlsxSheetData(sheetName = sheetName, rows = rows)
+        }
+
+        if (parsed.isEmpty()) {
+            error("Worksheet not found in XLSX archive")
+        }
+        val nonEmpty = parsed.filter { sheet -> sheet.rows.any { row -> row.any { it.isNotBlank() } } }
+        return nonEmpty.ifEmpty { listOf(parsed.first()) }
     }
 
     private fun readBoundedBytes(input: InputStream, maxBytes: Int): ByteArray {
@@ -101,7 +110,7 @@ object XlsxReader {
         return factory.newDocumentBuilder()
     }
 
-    private fun resolveFirstSheet(entries: Map<String, ByteArray>): Pair<String, String> {
+    private fun resolveSheetTargets(entries: Map<String, ByteArray>): List<Pair<String, String>> {
         val relTargets = mutableMapOf<String, String>()
         entries["xl/_rels/workbook.xml.rels"]?.let { relBytes ->
             runCatching {
@@ -112,12 +121,10 @@ object XlsxReader {
                     val id = el.getAttribute("Id")
                     val target = el.getAttribute("Target").replace('\\', '/')
                     if (id.isNotBlank() && target.isNotBlank()) {
-                        val resolved = if (target.startsWith("/")) {
-                            target.trimStart('/')
-                        } else if (target.startsWith("xl/")) {
-                            target
-                        } else {
-                            "xl/$target"
+                        val resolved = when {
+                            target.startsWith("/") -> target.trimStart('/')
+                            target.startsWith("xl/") -> target
+                            else -> "xl/$target"
                         }
                         relTargets[id] = resolved
                     }
@@ -125,30 +132,31 @@ object XlsxReader {
             }
         }
 
+        val orderedSheets = mutableListOf<Pair<String, String>>()
         entries["xl/workbook.xml"]?.let { wbBytes ->
             runCatching {
                 val doc = newDocumentBuilder().parse(ByteArrayInputStream(wbBytes))
                 val sheets = doc.getElementsByTagName("sheet")
-                if (sheets.length > 0) {
-                    val first = sheets.item(0) as? Element
-                    if (first != null) {
-                        val name = first.getAttribute("name").ifBlank { "Sheet1" }
-                        val relId = first.getAttribute("r:id").ifBlank { first.getAttribute("id") }
-                        val target = relTargets[relId]
-                        if (target != null && entries.containsKey(target)) {
-                            return name to target
-                        }
+                for (i in 0 until sheets.length) {
+                    val el = sheets.item(i) as? Element ?: continue
+                    val name = el.getAttribute("name").ifBlank { "Sheet${i + 1}" }
+                    val relId = el.getAttribute("r:id").ifBlank { el.getAttribute("id") }
+                    val target = relTargets[relId]
+                    if (target != null && entries.containsKey(target)) {
+                        orderedSheets.add(name to target)
                     }
                 }
             }
         }
+        if (orderedSheets.isNotEmpty()) return orderedSheets
 
-        val fallbackPath = entries.keys
+        val fallbackPaths = entries.keys
             .filter { it.startsWith("xl/worksheets/sheet", ignoreCase = true) && it.endsWith(".xml", ignoreCase = true) }
             .sorted()
-            .firstOrNull()
-            ?: error("No worksheet XML found in XLSX file")
-        return "Sheet1" to fallbackPath
+        if (fallbackPaths.isEmpty()) {
+            error("No worksheet XML found in XLSX file")
+        }
+        return fallbackPaths.mapIndexed { idx, path -> "Sheet${idx + 1}" to path }
     }
 
     private fun parseSharedStrings(xmlBytes: ByteArray): List<String> {

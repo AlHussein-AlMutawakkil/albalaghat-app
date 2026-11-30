@@ -444,10 +444,10 @@ fun ReportsScreen(
     if (pendingImport != null) {
         ExcelImportPreviewDialog(
             preview = pendingImport,
-            onConfirm = { skipDuplicates ->
+            onConfirm = { configuredPreview, skipDuplicates ->
                 excelImportPreview = null
                 viewModel.executeExcelImport(
-                    preview = pendingImport,
+                    preview = configuredPreview,
                     skipDuplicates = skipDuplicates,
                     onSuccess = { res ->
                         view.performLightConfirmHaptic()
@@ -731,7 +731,6 @@ private fun ExportFormatSheet(
             OneUiDivider()
             OneUiListRow(
                 title = stringResource(R.string.label_export_zip),
-                subtitle = stringResource(R.string.label_export_zip_sub),
                 leadingIcon = Icons.Outlined.Archive,
                 showChevron = false,
                 onClick = { onSelectFormat(ExportFormat.ZIP) }
@@ -739,7 +738,6 @@ private fun ExportFormatSheet(
             OneUiDivider()
             OneUiListRow(
                 title = stringResource(R.string.label_export_excel),
-                subtitle = stringResource(R.string.label_export_excel_sub),
                 leadingIcon = Icons.Outlined.TableChart,
                 showChevron = false,
                 onClick = { onSelectFormat(ExportFormat.EXCEL) }
@@ -747,7 +745,6 @@ private fun ExportFormatSheet(
             OneUiDivider()
             OneUiListRow(
                 title = stringResource(R.string.label_export_pdf),
-                subtitle = stringResource(R.string.label_export_pdf_sub),
                 leadingIcon = Icons.Outlined.PictureAsPdf,
                 showChevron = false,
                 onClick = { onSelectFormat(ExportFormat.PDF) }
@@ -756,7 +753,6 @@ private fun ExportFormatSheet(
                 OneUiDivider()
                 OneUiListRow(
                     title = stringResource(R.string.action_import_excel),
-                    subtitle = stringResource(R.string.import_excel_sub),
                     leadingIcon = Icons.Outlined.UploadFile,
                     showChevron = false,
                     onClick = onImportExcel

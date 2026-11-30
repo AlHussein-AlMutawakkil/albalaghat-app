@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.balaghat_app.domain.model.AppLanguage
 import com.example.balaghat_app.domain.model.AppPreferences
 import com.example.balaghat_app.domain.model.AutoBackupFrequency
+import com.example.balaghat_app.domain.model.AutoBackupStatus
 import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
 import com.example.balaghat_app.domain.model.InsertDateFormat
 import com.example.balaghat_app.domain.model.InsertTimeFormat
@@ -52,6 +53,9 @@ class AppPreferencesRepositoryImpl @Inject constructor(
         val AUTO_BACKUP_FOLDER_URI = stringPreferencesKey("auto_backup_folder_uri")
         val AUTO_BACKUP_FOLDER_LABEL = stringPreferencesKey("auto_backup_folder_label")
         val AUTO_BACKUP_INCLUDE_ATTACHMENTS = booleanPreferencesKey("auto_backup_include_attachments")
+        val AUTO_BACKUP_ENCRYPTED_PASSWORD = stringPreferencesKey("auto_backup_encrypted_password")
+        val LAST_AUTO_BACKUP_TIMESTAMP = longPreferencesKey("last_auto_backup_timestamp")
+        val LAST_AUTO_BACKUP_STATUS = stringPreferencesKey("last_auto_backup_status")
     }
 
     override val preferences: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
@@ -87,6 +91,10 @@ class AppPreferencesRepositoryImpl @Inject constructor(
             AutoBackupFrequency.entries.firstOrNull { it.name == raw }
         } ?: AutoBackupFrequency.WEEKLY
 
+        val lastAutoBackupStatus = prefs[Keys.LAST_AUTO_BACKUP_STATUS]?.let { raw ->
+            AutoBackupStatus.entries.firstOrNull { it.name == raw }
+        } ?: AutoBackupStatus.NONE
+
         AppPreferences(
             themeMode = themeMode,
             language = language,
@@ -104,7 +112,10 @@ class AppPreferencesRepositoryImpl @Inject constructor(
             autoBackupRetentionCount = (prefs[Keys.AUTO_BACKUP_RETENTION_COUNT] ?: 5).coerceIn(1, 20),
             autoBackupFolderUri = prefs[Keys.AUTO_BACKUP_FOLDER_URI],
             autoBackupFolderLabel = prefs[Keys.AUTO_BACKUP_FOLDER_LABEL],
-            autoBackupIncludeAttachments = prefs[Keys.AUTO_BACKUP_INCLUDE_ATTACHMENTS] ?: true
+            autoBackupIncludeAttachments = prefs[Keys.AUTO_BACKUP_INCLUDE_ATTACHMENTS] ?: true,
+            autoBackupEncryptedPassword = prefs[Keys.AUTO_BACKUP_ENCRYPTED_PASSWORD],
+            lastAutoBackupTimestampMillis = prefs[Keys.LAST_AUTO_BACKUP_TIMESTAMP] ?: 0L,
+            lastAutoBackupStatus = lastAutoBackupStatus
         )
     }
 
@@ -203,6 +214,30 @@ class AppPreferencesRepositoryImpl @Inject constructor(
     override suspend fun setAutoBackupIncludeAttachments(include: Boolean) {
         context.appPreferencesDataStore.edit { prefs ->
             prefs[Keys.AUTO_BACKUP_INCLUDE_ATTACHMENTS] = include
+        }
+    }
+
+    override suspend fun setAutoBackupEncryptedPassword(encodedPassword: String?) {
+        context.appPreferencesDataStore.edit { prefs ->
+            if (encodedPassword.isNullOrBlank()) {
+                prefs.remove(Keys.AUTO_BACKUP_ENCRYPTED_PASSWORD)
+            } else {
+                prefs[Keys.AUTO_BACKUP_ENCRYPTED_PASSWORD] = encodedPassword
+            }
+        }
+    }
+
+    override suspend fun recordAutoBackupStatus(
+        timestampMillis: Long,
+        status: AutoBackupStatus,
+        fingerprint: String?
+    ) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.LAST_AUTO_BACKUP_TIMESTAMP] = timestampMillis
+            prefs[Keys.LAST_AUTO_BACKUP_STATUS] = status.name
+            if (fingerprint != null) {
+                prefs[Keys.LAST_BACKUP_FINGERPRINT] = fingerprint
+            }
         }
     }
 

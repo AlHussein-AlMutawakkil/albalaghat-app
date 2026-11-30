@@ -3,6 +3,7 @@ package com.example.balaghat_app.domain.repository
 import com.example.balaghat_app.domain.model.AppLanguage
 import com.example.balaghat_app.domain.model.AppPreferences
 import com.example.balaghat_app.domain.model.AutoBackupFrequency
+import com.example.balaghat_app.domain.model.AutoBackupStatus
 import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
 import com.example.balaghat_app.domain.model.InsertDateFormat
 import com.example.balaghat_app.domain.model.InsertTimeFormat
@@ -31,6 +32,12 @@ interface PreferencesRepository {
     suspend fun setAutoBackupRetentionCount(count: Int)
     suspend fun setAutoBackupFolder(uriString: String?, label: String?)
     suspend fun setAutoBackupIncludeAttachments(include: Boolean)
+    suspend fun setAutoBackupEncryptedPassword(encodedPassword: String?)
+    suspend fun recordAutoBackupStatus(
+        timestampMillis: Long,
+        status: AutoBackupStatus,
+        fingerprint: String? = null
+    )
     suspend fun applyRestoredPreferences(
         themeMode: ThemeMode,
         language: AppLanguage,

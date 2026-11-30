@@ -34,6 +34,9 @@ import java.io.FilterOutputStream
 import java.io.OutputStream
 import java.security.MessageDigest
 import java.time.DayOfWeek
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -134,19 +137,28 @@ class BackupManager @Inject constructor(
     private val locationDao: LocationDao,
     private val attachmentDao: AttachmentDao,
     private val attachmentStorage: AttachmentStorageManager,
-    private val preferencesRepository: PreferencesRepository
+    private val preferencesRepository: PreferencesRepository,
+    private val folderStorage: BackupFolderStorage
 ) {
 
     suspend fun computeDatabaseFingerprint(): String = withContext(Dispatchers.IO) {
         val types = typeDao.getAll()
         val sources = sourceDao.getAll()
         val reports = reportDao.observeAllIncludingTrashed().first()
+        val prefs = preferencesRepository.preferences.first()
         val digest = MessageDigest.getInstance("SHA-256")
         val summary = buildString {
             append("t=").append(types.size)
             types.forEach { append(';').append(it.id).append(':').append(it.name).append(':').append(it.color) }
             append("|s=").append(sources.size)
             sources.forEach { append(';').append(it.id).append(':').append(it.name).append(':').append(it.color) }
+            append("|p=").append(prefs.themeMode.name)
+                .append(':').append(prefs.language.tag)
+                .append(':').append(prefs.weekStartDay.value)
+                .append(':').append(prefs.untitledDisplayMode.name)
+                .append(':').append(prefs.insertTimeFormat.name)
+                .append(':').append(prefs.insertDateFormat.name)
+                .append(':').append(prefs.coordinateExtractionMode.name)
             append("|r=").append(reports.size)
             reports.forEach { item ->
                 append(';').append(item.report.id)
@@ -154,10 +166,26 @@ class BackupManager @Inject constructor(
                     .append(':').append(item.report.sourceId)
                     .append(':').append(item.report.reportDate)
                     .append(':').append(item.report.deletedAt)
-                    .append(':').append(item.report.title.hashCode())
-                    .append(':').append(item.report.description.hashCode())
-                    .append(':').append(item.locations.size)
-                    .append(':').append(item.attachments.size)
+                    .append(':').append(item.report.title)
+                    .append(':').append(item.report.description)
+                append("|l=").append(item.locations.size)
+                item.locations.forEach { loc ->
+                    append('(').append(loc.id)
+                        .append(',').append(loc.latitude)
+                        .append(',').append(loc.longitude)
+                        .append(',').append(loc.name)
+                        .append(',').append(loc.formatKind)
+                        .append(',').append(loc.formattedText)
+                        .append(')')
+                }
+                append("|a=").append(item.attachments.size)
+                item.attachments.forEach { att ->
+                    append('(').append(att.id)
+                        .append(',').append(File(att.filePath).name)
+                        .append(',').append(att.sizeBytes)
+                        .append(',').append(att.kind.name)
+                        .append(')')
+                }
             }
         }
         digest.digest(summary.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
@@ -168,6 +196,248 @@ class BackupManager @Inject constructor(
         options: BackupExportOptions = BackupExportOptions(),
         onProgress: (BackupProgress) -> Unit = {}
     ): BackupExportResult = withContext(Dispatchers.IO) {
+        val built = buildSnapshotData(options = options, onProgress = onProgress)
+        val bytesWritten = writeArchive(
+            payload = built.payload,
+            attachmentFiles = built.attachmentFiles,
+            destinationUri = destinationUri,
+            encryptionPassword = options.encryptionPassword?.takeIf { it.isNotEmpty() },
+            onProgress = onProgress
+        )
+
+        val isCompleteBackup = options.includeAttachments && options.includeTrash && options.includePreferences
+        val fingerprint = computeDatabaseFingerprint()
+        preferencesRepository.recordLastBackup(
+            timestampMillis = built.createdAt,
+            reportCount = built.payload.reports.size,
+            sizeBytes = bytesWritten,
+            fingerprint = if (isCompleteBackup) fingerprint else null
+        )
+
+        onProgress(BackupProgress(BackupProgressStep.FINALIZING, 1f))
+        BackupExportResult(
+            reportCount = built.payload.reports.size,
+            archiveSizeBytes = bytesWritten,
+            createdAtMillis = built.createdAt,
+            fingerprint = fingerprint
+        )
+    }
+
+    suspend fun exportToShareableZipFile(
+        options: BackupExportOptions = BackupExportOptions(),
+        onProgress: (BackupProgress) -> Unit = {}
+    ): File = withContext(Dispatchers.IO) {
+        val shareDir = File(context.cacheDir, SHARE_CACHE_FOLDER).apply {
+            if (exists()) listFiles()?.forEach { it.delete() }
+            mkdirs()
+        }
+        val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmm", Locale.US))
+        val targetFile = File(shareDir, "balaghat_backup_$stamp.zip")
+        exportBackup(
+            destinationUri = Uri.fromFile(targetFile),
+            options = options,
+            onProgress = onProgress
+        )
+        targetFile
+    }
+
+    suspend fun createIncrementalSnapshotInFolder(
+        options: BackupExportOptions = BackupExportOptions(),
+        retentionLimit: Int,
+        autoBackupPassword: String? = null,
+        onProgress: (BackupProgress) -> Unit = {}
+    ): BackupExportResult = withContext(Dispatchers.IO) {
+        val effectivePassword = options.encryptionPassword?.takeIf { it.isNotEmpty() }
+            ?: autoBackupPassword?.takeIf { it.isNotEmpty() }
+        val built = buildSnapshotData(options = options, onProgress = onProgress)
+
+        onProgress(BackupProgress(BackupProgressStep.WRITING_MANIFEST, 0.50f))
+        val snapshotBytes = BackupVaultCodec.encodeSnapshot(
+            payload = built.payload,
+            encryptionPassword = effectivePassword
+        )
+        val attachmentsBySha = linkedMapOf<String, File>()
+        built.attachmentFiles.forEach { file ->
+            val sha = built.checksumByFileName[file.name]?.lowercase() ?: return@forEach
+            if (!attachmentsBySha.containsKey(sha)) {
+                attachmentsBySha[sha] = file
+            }
+        }
+
+        val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.US))
+        val snapshotName = "${BackupFolderStorage.SNAPSHOT_PREFIX}$stamp${BackupFolderStorage.SNAPSHOT_EXT}"
+
+        onProgress(BackupProgress(BackupProgressStep.PROCESSING_ATTACHMENTS, 0.70f))
+        val writeRes = folderStorage.writeIncrementalSnapshot(
+            snapshotFileName = snapshotName,
+            snapshotBytes = snapshotBytes,
+            attachmentsBySha = attachmentsBySha,
+            encryptionPassword = effectivePassword,
+            retentionLimit = retentionLimit,
+            resolveRetainedRequiredHashes = { retainedEntries ->
+                resolveRequiredHashesForSnapshots(retainedEntries, effectivePassword)
+            }
+        )
+
+        val isCompleteBackup = options.includeAttachments && options.includeTrash && options.includePreferences
+        val fingerprint = computeDatabaseFingerprint()
+        val vaultAddedBytes = attachmentsBySha.values.sumOf { it.length() }
+        val totalRecordedBytes = snapshotBytes.size.toLong() + if (writeRes.copiedAttachmentsCount > 0) vaultAddedBytes else 0L
+        preferencesRepository.recordLastBackup(
+            timestampMillis = built.createdAt,
+            reportCount = built.payload.reports.size,
+            sizeBytes = totalRecordedBytes.coerceAtLeast(snapshotBytes.size.toLong()),
+            fingerprint = if (isCompleteBackup) fingerprint else null
+        )
+
+        onProgress(BackupProgress(BackupProgressStep.FINALIZING, 1f))
+        BackupExportResult(
+            reportCount = built.payload.reports.size,
+            archiveSizeBytes = snapshotBytes.size.toLong(),
+            createdAtMillis = built.createdAt,
+            fingerprint = fingerprint
+        )
+    }
+
+    suspend fun inspectFolderEntry(
+        entry: FolderBackupEntry,
+        password: String? = null,
+        onProgress: (BackupProgress) -> Unit = {}
+    ): BackupInspectionResult = withContext(Dispatchers.IO) {
+        if (entry.isLegacyZip) {
+            return@withContext inspectBackup(Uri.parse(entry.id), password, onProgress)
+        }
+        onProgress(BackupProgress(BackupProgressStep.PREPARING, 0.15f))
+        val bytes = folderStorage.readEntryBytes(entry)
+        val encrypted = BackupVaultCodec.isEncryptedContainer(bytes)
+        if (encrypted && password.isNullOrEmpty()) {
+            return@withContext BackupInspectionResult(
+                isEncrypted = true,
+                needsPassword = true,
+                preview = null
+            )
+        }
+        onProgress(BackupProgress(BackupProgressStep.VERIFYING, 0.55f))
+        val payload = BackupVaultCodec.decodeSnapshot(bytes, password)
+        val existingVaultHashes = folderStorage.existingVaultHashes()
+        var missingCount = 0
+        var totalAttBytes = 0L
+        payload.attachments.forEach { rec ->
+            val sha = rec.sha256?.lowercase()
+            if (sha.isNullOrBlank() || sha !in existingVaultHashes) {
+                missingCount++
+            } else {
+                totalAttBytes += rec.sizeBytes ?: 0L
+            }
+        }
+        val activeCount = payload.reports.count { it.deletedAt == null }
+        val trashedCount = payload.reports.size - activeCount
+
+        onProgress(BackupProgress(BackupProgressStep.FINALIZING, 1f))
+        BackupInspectionResult(
+            isEncrypted = encrypted,
+            needsPassword = false,
+            preview = BackupPreview(
+                formatVersion = payload.version,
+                createdAt = payload.createdAt,
+                appVersionName = payload.appVersionName,
+                activeReportsCount = activeCount,
+                trashedReportsCount = trashedCount,
+                typesCount = payload.types.size,
+                sourcesCount = payload.sources.size,
+                locationsCount = payload.locations.size,
+                attachmentsCount = payload.attachments.size,
+                totalAttachmentsBytes = totalAttBytes,
+                includesPreferences = payload.preferences != null,
+                missingOrCorruptedFilesCount = missingCount,
+                archiveSizeBytes = entry.sizeBytes + totalAttBytes
+            )
+        )
+    }
+
+    suspend fun restoreFolderEntry(
+        entry: FolderBackupEntry,
+        mode: BackupRestoreMode = BackupRestoreMode.REPLACE,
+        password: String? = null,
+        restorePreferences: Boolean = false,
+        onProgress: (BackupProgress) -> Unit = {}
+    ): BackupRestoreResult = withContext(Dispatchers.IO) {
+        if (entry.isLegacyZip) {
+            val uri = if (entry.id.startsWith("content://") || entry.id.startsWith("file://")) {
+                Uri.parse(entry.id)
+            } else {
+                Uri.fromFile(File(entry.id))
+            }
+            return@withContext restoreBackup(uri, mode, password, restorePreferences, onProgress)
+        }
+
+        onProgress(BackupProgress(BackupProgressStep.PREPARING, 0.10f))
+        val bytes = folderStorage.readEntryBytes(entry)
+        val payload = BackupVaultCodec.decodeSnapshot(bytes, password)
+        restorePayloadWithVault(
+            payload = payload,
+            mode = mode,
+            password = password,
+            restorePreferences = restorePreferences,
+            onProgress = onProgress
+        )
+    }
+
+    suspend fun materializeFolderEntryToShareZip(
+        entry: FolderBackupEntry,
+        password: String? = null,
+        onProgress: (BackupProgress) -> Unit = {}
+    ): File = withContext(Dispatchers.IO) {
+        val shareDir = File(context.cacheDir, SHARE_CACHE_FOLDER).apply {
+            if (exists()) listFiles()?.forEach { it.delete() }
+            mkdirs()
+        }
+        val baseName = entry.fileName.substringBeforeLast('.')
+        val targetZip = File(shareDir, "$baseName.zip")
+
+        if (entry.isLegacyZip) {
+            folderStorage.openEntryStream(entry)?.use { input ->
+                targetZip.outputStream().use { out -> input.copyTo(out) }
+            } ?: error("Cannot open folder backup entry")
+            return@withContext targetZip
+        }
+
+        val bytes = folderStorage.readEntryBytes(entry)
+        val payload = BackupVaultCodec.decodeSnapshot(bytes, password)
+        val stagingDir = File(context.cacheDir, "materialize_${UUID.randomUUID()}").apply { mkdirs() }
+        try {
+            val attachmentFiles = stageVaultAttachments(payload, stagingDir, password, onProgress)
+            writeArchive(
+                payload = payload,
+                attachmentFiles = attachmentFiles,
+                destinationUri = Uri.fromFile(targetZip),
+                encryptionPassword = password?.takeIf { it.isNotEmpty() },
+                onProgress = onProgress
+            )
+            targetZip
+        } finally {
+            stagingDir.deleteRecursively()
+        }
+    }
+
+    suspend fun deleteFolderEntry(
+        entry: FolderBackupEntry,
+        autoBackupPassword: String?
+    ): Boolean = folderStorage.deleteSnapshotAndCleanup(entry) { remaining ->
+        resolveRequiredHashesForSnapshots(remaining, autoBackupPassword)
+    }
+
+    private data class BuiltSnapshotData(
+        val createdAt: Long,
+        val payload: BackupPayload,
+        val attachmentFiles: List<File>,
+        val checksumByFileName: Map<String, String>
+    )
+
+    private suspend fun buildSnapshotData(
+        options: BackupExportOptions,
+        onProgress: (BackupProgress) -> Unit
+    ): BuiltSnapshotData {
         onProgress(BackupProgress(BackupProgressStep.PREPARING, 0.05f))
         val createdAt = System.currentTimeMillis()
         val types = typeDao.getAll()
@@ -270,29 +540,105 @@ class BackupManager @Inject constructor(
             preferences = prefsRecord
         )
 
-        val bytesWritten = writeArchive(
+        return BuiltSnapshotData(
+            createdAt = createdAt,
             payload = payload,
             attachmentFiles = attachmentFiles,
-            destinationUri = destinationUri,
-            encryptionPassword = options.encryptionPassword?.takeIf { it.isNotEmpty() },
-            onProgress = onProgress
+            checksumByFileName = checksumByFileName
         )
+    }
 
-        val fingerprint = computeDatabaseFingerprint()
-        preferencesRepository.recordLastBackup(
-            timestampMillis = createdAt,
-            reportCount = selectedReports.size,
-            sizeBytes = bytesWritten,
-            fingerprint = fingerprint
-        )
+    private fun resolveRequiredHashesForSnapshots(
+        entries: List<FolderBackupEntry>,
+        password: String?
+    ): Set<String>? {
+        val required = HashSet<String>()
+        for (entry in entries) {
+            if (entry.isLegacyZip) continue
+            val bytes = runCatching { folderStorage.openEntryStream(entry)?.use { it.readBytes() } }.getOrNull()
+                ?: return null
+            val payload = runCatching { BackupVaultCodec.decodeSnapshot(bytes, password) }.getOrNull()
+                ?: return null // Encrypted snapshot with unknown password: preserve all vault blobs safely
+            payload.attachments.forEach { rec ->
+                rec.sha256?.takeIf { it.isNotBlank() }?.let { required.add(it.lowercase()) }
+            }
+        }
+        return required
+    }
 
-        onProgress(BackupProgress(BackupProgressStep.FINALIZING, 1f))
-        BackupExportResult(
-            reportCount = selectedReports.size,
-            archiveSizeBytes = bytesWritten,
-            createdAtMillis = createdAt,
-            fingerprint = fingerprint
-        )
+    private suspend fun stageVaultAttachments(
+        payload: BackupPayload,
+        stagingDir: File,
+        password: String?,
+        onProgress: (BackupProgress) -> Unit
+    ): List<File> {
+        val stagedFiles = mutableListOf<File>()
+        val seenNames = HashSet<String>()
+        val total = payload.attachments.size
+        payload.attachments.forEachIndexed { index, rec ->
+            val safeName = File(rec.fileName).name
+            val sha = rec.sha256?.takeIf { it.isNotBlank() }?.lowercase()
+            if (safeName.isNotBlank() && sha != null && seenNames.add(safeName)) {
+                val targetFile = File(stagingDir, safeName)
+                if (targetFile.canonicalPath.startsWith(stagingDir.canonicalPath)) {
+                    folderStorage.openVaultBlobStream(sha)?.use { stream ->
+                        BackupVaultCodec.extractVaultBlobToFile(stream, targetFile, password)
+                    }
+                    if (targetFile.exists() && targetFile.isFile) {
+                        val actualSha = BackupCrypto.sha256Hex(targetFile)
+                        if (!sha.equals(actualSha, ignoreCase = true)) {
+                            targetFile.delete()
+                            error("Attachment checksum mismatch for ${rec.fileName}")
+                        }
+                        stagedFiles.add(targetFile)
+                    }
+                }
+            }
+            val frac = if (total > 0) 0.20f + 0.45f * ((index + 1).toFloat() / total) else 0.65f
+            onProgress(
+                BackupProgress(
+                    step = BackupProgressStep.PROCESSING_ATTACHMENTS,
+                    fraction = frac,
+                    completedItems = index + 1,
+                    totalItems = total
+                )
+            )
+        }
+        return stagedFiles
+    }
+
+    private suspend fun restorePayloadWithVault(
+        payload: BackupPayload,
+        mode: BackupRestoreMode,
+        password: String?,
+        restorePreferences: Boolean,
+        onProgress: (BackupProgress) -> Unit
+    ): BackupRestoreResult {
+        val stagingDir = File(context.cacheDir, "restore_staging_${UUID.randomUUID()}").apply { mkdirs() }
+        val rollbackDir = File(context.cacheDir, "restore_rollback_${UUID.randomUUID()}")
+        try {
+            stageVaultAttachments(payload, stagingDir, password, onProgress)
+            onProgress(BackupProgress(BackupProgressStep.RESTORING_DATABASE, 0.72f))
+            val result = when (mode) {
+                BackupRestoreMode.REPLACE -> executeAtomicReplaceRestore(
+                    payload = payload,
+                    stagingDir = stagingDir,
+                    rollbackDir = rollbackDir
+                )
+                BackupRestoreMode.MERGE -> executeSmartMergeRestore(
+                    payload = payload,
+                    stagingDir = stagingDir
+                )
+            }
+            if (restorePreferences && payload.preferences != null) {
+                applyRestoredPreferences(payload.preferences)
+            }
+            onProgress(BackupProgress(BackupProgressStep.FINALIZING, 1f))
+            return result
+        } finally {
+            stagingDir.deleteRecursively()
+            rollbackDir.deleteRecursively()
+        }
     }
 
     /**
@@ -421,6 +767,43 @@ class BackupManager @Inject constructor(
                 rawTempFile
             }
 
+            if (fileStartsWithSnapshotMagic(zipSource)) {
+                onProgress(BackupProgress(BackupProgressStep.VERIFYING, 0.6f))
+                val payload = BackupVaultCodec.decodeSnapshot(zipSource.readBytes())
+                val existingVaultHashes = folderStorage.existingVaultHashes()
+                var missingCount = 0
+                var totalAttBytes = 0L
+                payload.attachments.forEach { rec ->
+                    val sha = rec.sha256?.lowercase()
+                    if (sha.isNullOrBlank() || sha !in existingVaultHashes) {
+                        missingCount++
+                    } else {
+                        totalAttBytes += rec.sizeBytes ?: 0L
+                    }
+                }
+                val activeCount = payload.reports.count { it.deletedAt == null }
+                onProgress(BackupProgress(BackupProgressStep.FINALIZING, 1f))
+                return@withContext BackupInspectionResult(
+                    isEncrypted = encrypted,
+                    needsPassword = false,
+                    preview = BackupPreview(
+                        formatVersion = payload.version,
+                        createdAt = payload.createdAt,
+                        appVersionName = payload.appVersionName,
+                        activeReportsCount = activeCount,
+                        trashedReportsCount = payload.reports.size - activeCount,
+                        typesCount = payload.types.size,
+                        sourcesCount = payload.sources.size,
+                        locationsCount = payload.locations.size,
+                        attachmentsCount = payload.attachments.size,
+                        totalAttachmentsBytes = totalAttBytes,
+                        includesPreferences = payload.preferences != null,
+                        missingOrCorruptedFilesCount = missingCount,
+                        archiveSizeBytes = archiveSizeBytes + totalAttBytes
+                    )
+                )
+            }
+
             onProgress(BackupProgress(BackupProgressStep.VERIFYING, 0.6f))
             var manifestJson: String? = null
             val entryHashes = hashMapOf<String, String>()
@@ -524,6 +907,17 @@ class BackupManager @Inject constructor(
                 rawTempFile
             }
 
+            if (fileStartsWithSnapshotMagic(zipSource)) {
+                val payload = BackupVaultCodec.decodeSnapshot(zipSource.readBytes())
+                return@withContext restorePayloadWithVault(
+                    payload = payload,
+                    mode = mode,
+                    password = password,
+                    restorePreferences = restorePreferences,
+                    onProgress = onProgress
+                )
+            }
+
             var manifestJson: String? = null
             onProgress(BackupProgress(BackupProgressStep.PROCESSING_ATTACHMENTS, 0.30f))
             zipSource.inputStream().use { rawIn ->
@@ -617,16 +1011,22 @@ class BackupManager @Inject constructor(
         }
 
         val destDir = attachmentStorage.attachmentsDir
-        val restoredAttachments = payload.attachments.map { rec ->
-            val targetFile = File(destDir, File(rec.fileName).name)
-            AttachmentEntity(
-                id = rec.id,
-                reportId = rec.reportId,
-                filePath = targetFile.absolutePath,
-                kind = rec.kind,
-                displayName = rec.displayName,
-                sizeBytes = rec.sizeBytes
-            )
+        val restoredAttachments = payload.attachments.mapNotNull { rec ->
+            val safeName = File(rec.fileName).name
+            val stagedFile = File(stagingDir, safeName)
+            if (!stagedFile.exists() || !stagedFile.isFile) {
+                null
+            } else {
+                val targetFile = File(destDir, safeName)
+                AttachmentEntity(
+                    id = rec.id,
+                    reportId = rec.reportId,
+                    filePath = targetFile.absolutePath,
+                    kind = rec.kind,
+                    displayName = rec.displayName,
+                    sizeBytes = stagedFile.length()
+                )
+            }
         }
 
         // Move existing attachments to rollbackDir before replacing DB + files
@@ -819,9 +1219,12 @@ class BackupManager @Inject constructor(
                         }
                     }
 
-                    val atts = attachmentsByOldReportId[r.id].orEmpty().map { a ->
+                    val atts = attachmentsByOldReportId[r.id].orEmpty().mapNotNull { a ->
                         val origName = File(a.fileName).name
                         val stagedFile = File(stagingDir, origName)
+                        if (!stagedFile.exists() || !stagedFile.isFile) {
+                            return@mapNotNull null
+                        }
                         val ext = stagedFile.extension.ifBlank { File(origName).extension }
                         val newFileName = if (ext.isNotBlank()) {
                             "${UUID.randomUUID()}.$ext"
@@ -829,17 +1232,14 @@ class BackupManager @Inject constructor(
                             UUID.randomUUID().toString()
                         }
                         val targetFile = File(destDir, newFileName)
-                        var size = a.sizeBytes
-                        if (stagedFile.exists() && stagedFile.isFile) {
-                            stagedFile.inputStream().use { input ->
-                                targetFile.outputStream().use { output ->
-                                    input.copyTo(output)
-                                }
+                        stagedFile.inputStream().use { input ->
+                            targetFile.outputStream().use { output ->
+                                input.copyTo(output)
                             }
-                            newlyCreatedFiles.add(targetFile)
-                            size = targetFile.length()
-                            copiedAttachmentsCount++
                         }
+                        newlyCreatedFiles.add(targetFile)
+                        val size = targetFile.length()
+                        copiedAttachmentsCount++
                         AttachmentEntity(
                             id = 0L,
                             reportId = newReportId,
@@ -964,6 +1364,15 @@ class BackupManager @Inject constructor(
         }
     }
 
+    private fun fileStartsWithSnapshotMagic(file: File): Boolean {
+        if (!file.exists() || file.length() < 4L) return false
+        val header = ByteArray(4)
+        file.inputStream().use { input ->
+            if (input.read(header) < 4) return false
+        }
+        return BackupVaultCodec.isSnapshotMagic(header)
+    }
+
     private fun copyUriToTempFile(sourceUri: Uri, targetFile: File) {
         context.contentResolver.openInputStream(sourceUri)?.use { input ->
             targetFile.outputStream().use { out ->
@@ -1035,6 +1444,7 @@ class BackupManager @Inject constructor(
     companion object {
         const val MANIFEST_ENTRY = "manifest.json"
         const val ATTACHMENTS_PREFIX = "attachments/"
+        private const val SHARE_CACHE_FOLDER = "backup_export"
         private const val MAX_MANIFEST_BYTES = 20L * 1024L * 1024L
         private const val MAX_ENTRY_BYTES = 250L * 1024L * 1024L
     }

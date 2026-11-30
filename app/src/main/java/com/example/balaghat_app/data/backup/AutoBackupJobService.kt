@@ -39,7 +39,7 @@ class AutoBackupJobService : JobService() {
                     AutoBackupJobEntryPoint::class.java
                 )
                 val prefs = entryPoint.preferencesRepository().preferences.first()
-                if (!prefs.autoBackupEnabled || prefs.autoBackupFolderUri.isNullOrBlank()) {
+                if (!prefs.autoBackupEnabled) {
                     false
                 } else {
                     entryPoint.autoBackupRunner().runAutoBackup(force = false) is AutoBackupRunResult.Failed

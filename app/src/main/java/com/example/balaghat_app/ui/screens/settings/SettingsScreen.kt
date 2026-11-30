@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.balaghat_app.R
+import com.example.balaghat_app.data.backup.BackupFolderStorage
 import com.example.balaghat_app.domain.model.AppLanguage
 import com.example.balaghat_app.domain.model.AppLockMode
 import com.example.balaghat_app.domain.model.ThemeMode
@@ -146,6 +147,8 @@ fun SettingsScreen(
                 OneUiCard(contentPaddingVertical = 2.dp) {
                     OneUiListRow(
                         title = stringResource(R.string.settings_backup),
+                        trailingText = preferences.autoBackupFolderLabel
+                            ?: BackupFolderStorage.DEFAULT_READABLE_PATH,
                         leadingIcon = Icons.Filled.Backup,
                         showChevron = false,
                         onClick = onOpenBackup

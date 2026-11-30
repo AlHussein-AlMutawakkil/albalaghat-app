@@ -1,7 +1,10 @@
 package com.example.balaghat_app
 
+import com.example.balaghat_app.data.export.ExcelColumnRole
+import com.example.balaghat_app.data.export.ExcelImportConfig
 import com.example.balaghat_app.data.export.ExcelRowParser
 import com.example.balaghat_app.data.export.XlsxReader
+import com.example.balaghat_app.data.export.XlsxSheetData
 import com.example.balaghat_app.data.export.XlsxWriter
 import com.example.balaghat_app.domain.util.CoordinateFormatKind
 import com.example.balaghat_app.domain.util.GridCoordinateConverter
@@ -195,5 +198,56 @@ class ExcelImportTest {
         assertEquals(1, parsed.rows[0].locations.size)
         assertEquals(13.626084, parsed.rows[0].locations[0].latitude, 0.000001)
         assertEquals(44.094411, parsed.rows[0].locations[0].longitude, 0.000001)
+    }
+
+    @Test
+    fun suggestInitialConfigAndParseSheet_handlesArbitraryHeadersAndHeaderlessSheets() {
+        // 1. Completely arbitrary client headers + embedded coordinate inside text column
+        val clientSheet = XlsxSheetData(
+            sheetName = "ملف العميل",
+            rows = listOf(
+                listOf("كود المعاملة", "بيان الحالة", "الحي", "تاريخ الرصد"),
+                listOf("A-10", "رصد حركة عند 24.71360, 46.67530 وطلب متابعة", "العليا", "2026/11/25")
+            )
+        )
+        val suggested = ExcelRowParser.suggestInitialConfig(clientSheet, sheetIndex = 0)
+        assertEquals(true, suggested.hasHeaderRow)
+        assertEquals(true, suggested.mergeUnmappedIntoDescription)
+        val parsedClient = ExcelRowParser.parseSheet(clientSheet, suggested, untitledLabel = "بدون عنوان")
+        assertEquals(1, parsedClient.rows.size)
+        assertEquals(1, parsedClient.rows[0].locations.size)
+        assertEquals(24.71360, parsedClient.rows[0].locations[0].latitude, 0.00001)
+        assertEquals(true, parsedClient.rows[0].description.contains("رصد حركة"))
+        assertEquals(true, parsedClient.rows[0].description.contains("العليا"))
+
+        // 2. Headerless sheet starting directly with data on Row 1 + manual role override
+        val headerlessSheet = XlsxSheetData(
+            sheetName = "Sheet1",
+            rows = listOf(
+                listOf("2026/11/26", "عنوان أول", "تفاصيل ميدانية قرب الموقع", "13.626084, 44.094411")
+            )
+        )
+        val headerlessSuggested = ExcelRowParser.suggestInitialConfig(headerlessSheet, sheetIndex = 0)
+        assertEquals(false, headerlessSuggested.hasHeaderRow)
+
+        val explicitConfig = ExcelImportConfig(
+            sheetIndex = 0,
+            headerRowIndex = 0,
+            hasHeaderRow = false,
+            columnRoles = listOf(
+                ExcelColumnRole.DATE,
+                ExcelColumnRole.TITLE,
+                ExcelColumnRole.DESCRIPTION,
+                ExcelColumnRole.COORDINATES
+            ),
+            mergeUnmappedIntoDescription = false,
+            extractCoordsFromDescription = true
+        )
+        val parsedManual = ExcelRowParser.parseSheet(headerlessSheet, explicitConfig, untitledLabel = "بدون عنوان")
+        assertEquals(1, parsedManual.rows.size)
+        assertEquals("عنوان أول", parsedManual.rows[0].title)
+        assertEquals("تفاصيل ميدانية قرب الموقع", parsedManual.rows[0].description)
+        assertEquals(1, parsedManual.rows[0].locations.size)
+        assertEquals(13.626084, parsedManual.rows[0].locations[0].latitude, 0.00001)
     }
 }

@@ -3,17 +3,21 @@ package com.example.balaghat_app.ui.screens.settings
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.balaghat_app.data.backup.AutoBackupKeyStore
 import com.example.balaghat_app.data.backup.AutoBackupRunResult
 import com.example.balaghat_app.data.backup.AutoBackupRunner
 import com.example.balaghat_app.data.backup.AutoBackupScheduler
 import com.example.balaghat_app.data.backup.BackupExportOptions
 import com.example.balaghat_app.data.backup.BackupExportResult
+import com.example.balaghat_app.data.backup.BackupFolderStorage
 import com.example.balaghat_app.data.backup.BackupInspectionResult
 import com.example.balaghat_app.data.backup.BackupInvalidPasswordException
 import com.example.balaghat_app.data.backup.BackupManager
+import com.example.balaghat_app.data.backup.BackupPathInfo
 import com.example.balaghat_app.data.backup.BackupProgress
 import com.example.balaghat_app.data.backup.BackupRestoreMode
 import com.example.balaghat_app.data.backup.BackupRestoreResult
+import com.example.balaghat_app.data.backup.FolderBackupEntry
 import com.example.balaghat_app.data.export.ExcelImportManager
 import com.example.balaghat_app.data.export.ExcelImportPreview
 import com.example.balaghat_app.data.export.ExcelImportResult
@@ -68,12 +72,24 @@ class SettingsViewModel @Inject constructor(
     private val sourceRepository: SourceRepository,
     private val reportRepository: ReportRepository,
     private val backupManager: BackupManager,
+    private val backupFolderStorage: BackupFolderStorage,
+    private val autoBackupKeyStore: AutoBackupKeyStore,
     private val autoBackupRunner: AutoBackupRunner,
     private val autoBackupScheduler: AutoBackupScheduler,
     private val attachmentStorage: AttachmentStorageManager,
     private val appLockManager: AppLockManager,
     private val excelImportManager: ExcelImportManager
 ) : ViewModel() {
+
+    private val _backupPathInfo = MutableStateFlow<BackupPathInfo?>(null)
+    val backupPathInfo: StateFlow<BackupPathInfo?> = _backupPathInfo.asStateFlow()
+
+    private val _folderSnapshots = MutableStateFlow<List<FolderBackupEntry>>(emptyList())
+    val folderSnapshots: StateFlow<List<FolderBackupEntry>> = _folderSnapshots.asStateFlow()
+
+    init {
+        refreshBackupPathDetails()
+    }
 
     val lockMode: StateFlow<AppLockMode> = appLockManager.lockMode
     val autoLockTimeout: StateFlow<AutoLockTimeout> = appLockManager.autoLockTimeout
@@ -335,6 +351,164 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun exportAndShareBackup(
+        options: BackupExportOptions = BackupExportOptions(),
+        onShareUri: (Uri) -> Unit,
+        onError: () -> Unit
+    ) {
+        if (_isBackupBusy.value) return
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            _backupProgress.value = null
+            val result = runCatching {
+                val file = backupManager.exportToShareableZipFile(
+                    options = options,
+                    onProgress = { progress -> _backupProgress.value = progress }
+                )
+                attachmentStorage.createFileProviderUri(file)
+            }
+            _backupProgress.value = null
+            _isBackupBusy.value = false
+            result.onSuccess(onShareUri).onFailure { onError() }
+        }
+    }
+
+    fun refreshBackupPathDetails() {
+        viewModelScope.launch {
+            val info = runCatching { backupFolderStorage.inspectPathDetails() }.getOrNull()
+            val list = runCatching { backupFolderStorage.listBackupEntries() }.getOrDefault(emptyList())
+            _backupPathInfo.value = info
+            _folderSnapshots.value = list
+        }
+    }
+
+    fun inspectFolderSnapshot(
+        entry: FolderBackupEntry,
+        password: String? = null,
+        onResult: (BackupInspectionResult) -> Unit,
+        onWrongPassword: () -> Unit,
+        onError: () -> Unit
+    ) {
+        if (_isBackupBusy.value) return
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            _backupProgress.value = null
+            val effectivePass = password
+                ?: autoBackupKeyStore.unprotectPassword(preferences.value.autoBackupEncryptedPassword)
+            val result = runCatching {
+                backupManager.inspectFolderEntry(
+                    entry = entry,
+                    password = effectivePass,
+                    onProgress = { progress -> _backupProgress.value = progress }
+                )
+            }
+            _backupProgress.value = null
+            _isBackupBusy.value = false
+            result
+                .onSuccess(onResult)
+                .onFailure { err ->
+                    if (err is BackupInvalidPasswordException) {
+                        onWrongPassword()
+                    } else {
+                        onError()
+                    }
+                }
+        }
+    }
+
+    fun restoreFolderSnapshot(
+        entry: FolderBackupEntry,
+        mode: BackupRestoreMode = BackupRestoreMode.REPLACE,
+        password: String? = null,
+        restorePreferences: Boolean = false,
+        onSuccess: (BackupRestoreResult) -> Unit,
+        onWrongPassword: () -> Unit,
+        onError: () -> Unit
+    ) {
+        if (_isBackupBusy.value) return
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            _backupProgress.value = null
+            val effectivePass = password
+                ?: autoBackupKeyStore.unprotectPassword(preferences.value.autoBackupEncryptedPassword)
+            val result = runCatching {
+                backupManager.restoreFolderEntry(
+                    entry = entry,
+                    mode = mode,
+                    password = effectivePass,
+                    restorePreferences = restorePreferences,
+                    onProgress = { progress -> _backupProgress.value = progress }
+                )
+            }
+            _backupProgress.value = null
+            _isBackupBusy.value = false
+            result
+                .onSuccess { res ->
+                    refreshBackupPathDetails()
+                    onSuccess(res)
+                }
+                .onFailure { err ->
+                    if (err is BackupInvalidPasswordException) {
+                        onWrongPassword()
+                    } else {
+                        onError()
+                    }
+                }
+        }
+    }
+
+    fun shareFolderSnapshot(
+        entry: FolderBackupEntry,
+        password: String? = null,
+        onShareUri: (Uri) -> Unit,
+        onWrongPassword: () -> Unit,
+        onError: () -> Unit
+    ) {
+        if (_isBackupBusy.value) return
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            _backupProgress.value = null
+            val effectivePass = password
+                ?: autoBackupKeyStore.unprotectPassword(preferences.value.autoBackupEncryptedPassword)
+            val result = runCatching {
+                val file = backupManager.materializeFolderEntryToShareZip(
+                    entry = entry,
+                    password = effectivePass,
+                    onProgress = { progress -> _backupProgress.value = progress }
+                )
+                attachmentStorage.createFileProviderUri(file)
+            }
+            _backupProgress.value = null
+            _isBackupBusy.value = false
+            result
+                .onSuccess(onShareUri)
+                .onFailure { err ->
+                    if (err is BackupInvalidPasswordException) {
+                        onWrongPassword()
+                    } else {
+                        onError()
+                    }
+                }
+        }
+    }
+
+    fun deleteFolderSnapshot(
+        entry: FolderBackupEntry,
+        onDone: (Boolean) -> Unit
+    ) {
+        if (_isBackupBusy.value) return
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            val pass = autoBackupKeyStore.unprotectPassword(preferences.value.autoBackupEncryptedPassword)
+            val deleted = runCatching {
+                backupManager.deleteFolderEntry(entry, pass)
+            }.getOrDefault(false)
+            _isBackupBusy.value = false
+            refreshBackupPathDetails()
+            onDone(deleted)
+        }
+    }
+
     fun inspectBackup(
         sourceUri: Uri,
         password: String? = null,
@@ -410,7 +584,7 @@ class SettingsViewModel @Inject constructor(
             autoBackupScheduler.syncSchedule(
                 enabled = enabled,
                 frequency = current.autoBackupFrequency,
-                hasFolder = !current.autoBackupFolderUri.isNullOrBlank()
+                hasFolder = true
             )
         }
     }
@@ -422,7 +596,7 @@ class SettingsViewModel @Inject constructor(
             autoBackupScheduler.syncSchedule(
                 enabled = current.autoBackupEnabled,
                 frequency = frequency,
-                hasFolder = !current.autoBackupFolderUri.isNullOrBlank()
+                hasFolder = true
             )
         }
     }
@@ -446,6 +620,19 @@ class SettingsViewModel @Inject constructor(
                 frequency = preferences.value.autoBackupFrequency,
                 hasFolder = true
             )
+            refreshBackupPathDetails()
+        }
+    }
+
+    fun resetToDefaultBackupFolder() {
+        viewModelScope.launch {
+            preferencesRepository.setAutoBackupFolder(null, null)
+            autoBackupScheduler.syncSchedule(
+                enabled = preferences.value.autoBackupEnabled,
+                frequency = preferences.value.autoBackupFrequency,
+                hasFolder = true
+            )
+            refreshBackupPathDetails()
         }
     }
 
@@ -455,12 +642,22 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setAutoBackupPassword(plainPassword: String?) {
+        viewModelScope.launch {
+            val encoded = plainPassword?.takeIf { it.isNotBlank() }?.let {
+                autoBackupKeyStore.protectPassword(it)
+            }
+            preferencesRepository.setAutoBackupEncryptedPassword(encoded)
+        }
+    }
+
     fun runAutoBackupNow(onResult: (AutoBackupRunResult) -> Unit) {
         if (_isBackupBusy.value) return
         viewModelScope.launch {
             _isBackupBusy.value = true
             val result = autoBackupRunner.runAutoBackup(force = true)
             _isBackupBusy.value = false
+            refreshBackupPathDetails()
             onResult(result)
         }
     }
@@ -481,7 +678,7 @@ class SettingsViewModel @Inject constructor(
             }
             _isBackupBusy.value = false
             result.onSuccess { preview ->
-                if (preview.validReportsCount == 0) onEmpty() else onPreview(preview)
+                if (!preview.hasAnyWorkbookData) onEmpty() else onPreview(preview)
             }.onFailure { onError() }
         }
     }
