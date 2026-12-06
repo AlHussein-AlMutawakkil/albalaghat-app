@@ -151,6 +151,7 @@ fun BackupRestoreScreen(
     var activePreview by remember { mutableStateOf<BackupPreview?>(null) }
 
     var showPathDetailsDialog by remember { mutableStateOf(false) }
+    var showSavedSnapshotsDialog by remember { mutableStateOf(false) }
     var showFrequencyDialog by remember { mutableStateOf(false) }
     var showRetentionDialog by remember { mutableStateOf(false) }
     var showAutoPasswordDialog by remember { mutableStateOf(false) }
@@ -634,6 +635,26 @@ fun BackupRestoreScreen(
                         )
                         OneUiDivider()
                         OneUiListRow(
+                            title = stringResource(R.string.backup_saved_snapshots_title),
+                            subtitle = if (folderSnapshots.isNotEmpty()) {
+                                stringResource(
+                                    R.string.backup_path_snapshots_value,
+                                    folderSnapshots.size,
+                                    viewModel.formatFileSize(pathInfo?.snapshotsBytes ?: 0L) ?: "0 B"
+                                )
+                            } else {
+                                stringResource(R.string.backup_path_none_yet)
+                            },
+                            trailingText = if (folderSnapshots.isNotEmpty()) folderSnapshots.size.toString() else null,
+                            leadingIcon = Icons.Outlined.Inventory2,
+                            showChevron = false,
+                            onClick = {
+                                viewModel.refreshBackupPathDetails()
+                                showSavedSnapshotsDialog = true
+                            }
+                        )
+                        OneUiDivider()
+                        OneUiListRow(
                             title = stringResource(R.string.backup_auto_frequency),
                             trailingText = frequencyLabel,
                             leadingIcon = Icons.Outlined.Schedule,
@@ -688,49 +709,6 @@ fun BackupRestoreScreen(
                                 )
                             }
                         )
-                    }
-                }
-
-                // Card 4: Saved Backups in Active Path
-                item {
-                    OneUiCard(contentPaddingVertical = 2.dp) {
-                        Text(
-                            text = stringResource(R.string.backup_folder_list_title, folderSnapshots.size),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = BalaghatTheme.colors.primaryText,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-                        )
-                        if (folderSnapshots.isEmpty()) {
-                            OneUiDivider()
-                            Text(
-                                text = stringResource(R.string.backup_folder_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = BalaghatTheme.colors.secondaryText,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
-                            )
-                        } else {
-                            folderSnapshots.forEach { entry ->
-                                OneUiDivider()
-                                FolderSnapshotRow(
-                                    entry = entry,
-                                    formattedSize = viewModel.formatFileSize(entry.sizeBytes) ?: "0 B",
-                                    enabled = !isBusy,
-                                    onRestore = {
-                                        pendingRestoreUri = null
-                                        pendingRestoreEntry = entry
-                                        pendingRestorePassword = null
-                                        startInspectEntry(entry, null)
-                                    },
-                                    onShare = {
-                                        pendingRestoreUri = null
-                                        pendingRestoreEntry = entry
-                                        pendingRestorePassword = null
-                                        startShareEntry(entry, null)
-                                    },
-                                    onDelete = { deletingSnapshot = entry }
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -788,6 +766,31 @@ fun BackupRestoreScreen(
                 showPathDetailsDialog = false
             },
             onDismiss = { showPathDetailsDialog = false }
+        )
+    }
+
+    if (showSavedSnapshotsDialog) {
+        SavedSnapshotsDialog(
+            snapshots = folderSnapshots,
+            isBusy = isBusy,
+            formatFileSize = viewModel::formatFileSize,
+            onRestore = { entry ->
+                showSavedSnapshotsDialog = false
+                pendingRestoreUri = null
+                pendingRestoreEntry = entry
+                pendingRestorePassword = null
+                startInspectEntry(entry, null)
+            },
+            onShare = { entry ->
+                pendingRestoreUri = null
+                pendingRestoreEntry = entry
+                pendingRestorePassword = null
+                startShareEntry(entry, null)
+            },
+            onDelete = { entry ->
+                deletingSnapshot = entry
+            },
+            onDismiss = { showSavedSnapshotsDialog = false }
         )
     }
 
@@ -1044,6 +1047,65 @@ fun BackupRestoreScreen(
             }
         )
     }
+}
+
+@Composable
+private fun SavedSnapshotsDialog(
+    snapshots: List<FolderBackupEntry>,
+    isBusy: Boolean,
+    formatFileSize: (Long) -> String?,
+    onRestore: (FolderBackupEntry) -> Unit,
+    onShare: (FolderBackupEntry) -> Unit,
+    onDelete: (FolderBackupEntry) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BalaghatTheme.colors.card,
+        title = {
+            Text(
+                text = stringResource(R.string.backup_folder_list_title, snapshots.size),
+                color = BalaghatTheme.colors.primaryText
+            )
+        },
+        text = {
+            if (snapshots.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.backup_folder_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BalaghatTheme.colors.secondaryText
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    snapshots.forEachIndexed { index, entry ->
+                        if (index > 0) OneUiDivider()
+                        FolderSnapshotRow(
+                            entry = entry,
+                            formattedSize = formatFileSize(entry.sizeBytes) ?: "0 B",
+                            enabled = !isBusy,
+                            onRestore = { onRestore(entry) },
+                            onShare = { onShare(entry) },
+                            onDelete = { onDelete(entry) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.action_close),
+                    color = BalaghatTheme.colors.accent
+                )
+            }
+        }
+    )
 }
 
 @Composable

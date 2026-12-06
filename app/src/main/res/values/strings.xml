@@ -421,6 +421,8 @@
     <string name="backup_auto_status_no_perm">تنبيه: فُقد إذن الوصول للمجلد المخصص (%1$s)</string>
     <string name="backup_auto_status_failed">تنبيه: تعذّر إتمام آخر نسخ تلقائي (%1$s)</string>
     <string name="backup_folder_list_title">النسخ المحفوظة في المسار (%1$d)</string>
+    <string name="backup_saved_snapshots_title">النسخ المحفوظة في المسار</string>
+    <string name="backup_saved_snapshots_sub">عرض النسخ واستعادتها أو مشاركتها أو حذفها</string>
     <string name="backup_folder_empty">لا توجد نسخ محفوظة بعد في هذا المسار</string>
     <string name="backup_snapshot_incremental_badge">نسخة تزايدية</string>
     <string name="backup_snapshot_zip_badge">ملف ZIP</string>

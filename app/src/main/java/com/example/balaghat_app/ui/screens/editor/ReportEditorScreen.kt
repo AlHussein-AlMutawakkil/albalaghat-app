@@ -523,237 +523,257 @@ fun ReportEditorScreen(
                         }
                     }
                 }
-                HorizontalDivider(thickness = 0.6.dp, color = BalaghatTheme.colors.divider)
-                Row(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                        .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 6.dp),
+                    shape = CircleShape,
+                    color = BalaghatTheme.colors.decorativeNavy,
+                    shadowElevation = 0.dp,
+                    tonalElevation = 0.dp
                 ) {
-                    IconButton(
-                        onClick = {
-                            if (uiState.attachments.size >= ReportLimits.MAX_ATTACHMENTS_PER_REPORT) {
-                                scope.launch { snackbarHostState.showSnackbar(attachmentLimitMsg) }
-                            } else {
-                                showAttachmentSheet = true
-                            }
-                        }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.PhotoCamera,
-                            contentDescription = stringResource(R.string.label_attachment),
-                            tint = BalaghatTheme.colors.primaryText
-                        )
-                    }
-                    IconButton(
-                        onClick = { showLocationSheet = true }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.LocationOn,
-                            contentDescription = stringResource(R.string.label_location),
-                            tint = BalaghatTheme.colors.primaryText
-                        )
-                    }
-                    Box {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .combinedClickable(
-                                    onClick = {
-                                        pendingTimeInsertFormat = preferences.insertTimeFormat
-                                        showInsertTimePicker = true
-                                    },
-                                    onLongClick = {
-                                        view.performLightConfirmHaptic()
-                                        showTimeFormatMenu = true
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
+                        IconButton(
+                            onClick = {
+                                if (uiState.attachments.size >= ReportLimits.MAX_ATTACHMENTS_PER_REPORT) {
+                                    scope.launch { snackbarHostState.showSnackbar(attachmentLimitMsg) }
+                                } else {
+                                    showAttachmentSheet = true
+                                }
+                            },
+                            modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Schedule,
-                                contentDescription = stringResource(R.string.label_insert_time),
-                                tint = BalaghatTheme.colors.primaryText
+                                imageVector = Icons.Outlined.PhotoCamera,
+                                contentDescription = stringResource(R.string.label_attachment),
+                                tint = BalaghatTheme.colors.primaryText,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-
-                        DropdownMenu(
-                            expanded = showTimeFormatMenu,
-                            onDismissRequest = { showTimeFormatMenu = false },
-                            containerColor = BalaghatTheme.colors.card
+                        IconButton(
+                            onClick = { showLocationSheet = true },
+                            modifier = Modifier.size(36.dp)
                         ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.action_insert_now_time),
-                                        color = BalaghatTheme.colors.primaryText,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                },
-                                onClick = {
-                                    showTimeFormatMenu = false
-                                    insertSnippetIntoDescription(
-                                        DateTimeUtils.formatTimeForInsert(
-                                            LocalTime.now(),
-                                            preferences.insertTimeFormat,
-                                            locale
-                                        )
-                                    )
-                                }
+                            Icon(
+                                imageVector = Icons.Outlined.LocationOn,
+                                contentDescription = stringResource(R.string.label_location),
+                                tint = BalaghatTheme.colors.primaryText,
+                                modifier = Modifier.size(20.dp)
                             )
-                            HorizontalDivider(thickness = 0.6.dp, color = BalaghatTheme.colors.divider)
-                            val timeFormats = listOf(
-                                InsertTimeFormat.NUMERIC_24H to stringResource(R.string.format_time_numeric_24),
-                                InsertTimeFormat.NUMERIC_12H to stringResource(R.string.format_time_numeric_12),
-                                InsertTimeFormat.TEXTUAL to stringResource(R.string.format_time_textual)
-                            )
-                            timeFormats.forEach { (fmt, label) ->
-                                val selected = preferences.insertTimeFormat == fmt
+                        }
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .combinedClickable(
+                                        onClick = {
+                                            pendingTimeInsertFormat = preferences.insertTimeFormat
+                                            showInsertTimePicker = true
+                                        },
+                                        onLongClick = {
+                                            view.performLightConfirmHaptic()
+                                            showTimeFormatMenu = true
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Schedule,
+                                    contentDescription = stringResource(R.string.label_insert_time),
+                                    tint = BalaghatTheme.colors.primaryText,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            DropdownMenu(
+                                expanded = showTimeFormatMenu,
+                                onDismissRequest = { showTimeFormatMenu = false },
+                                containerColor = BalaghatTheme.colors.card
+                            ) {
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            text = label,
-                                            color = BalaghatTheme.colors.primaryText
+                                            text = stringResource(R.string.action_insert_now_time),
+                                            color = BalaghatTheme.colors.primaryText,
+                                            fontWeight = FontWeight.Medium
                                         )
-                                    },
-                                    trailingIcon = if (selected) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Check,
-                                                contentDescription = null,
-                                                tint = BalaghatTheme.colors.accent,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    } else {
-                                        null
                                     },
                                     onClick = {
                                         showTimeFormatMenu = false
-                                        viewModel.setInsertTimeFormat(fmt)
-                                        pendingTimeInsertFormat = fmt
-                                        showInsertTimePicker = true
+                                        insertSnippetIntoDescription(
+                                            DateTimeUtils.formatTimeForInsert(
+                                                LocalTime.now(),
+                                                preferences.insertTimeFormat,
+                                                locale
+                                            )
+                                        )
                                     }
                                 )
-                            }
-                        }
-                    }
-
-                    Box {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .combinedClickable(
-                                    onClick = {
-                                        pendingDateInsertFormat = preferences.insertDateFormat
-                                        showInsertDatePicker = true
-                                    },
-                                    onLongClick = {
-                                        view.performLightConfirmHaptic()
-                                        showDateFormatMenu = true
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.CalendarToday,
-                                contentDescription = stringResource(R.string.label_insert_date),
-                                tint = BalaghatTheme.colors.primaryText
-                            )
-                        }
-
-                        DropdownMenu(
-                            expanded = showDateFormatMenu,
-                            onDismissRequest = { showDateFormatMenu = false },
-                            containerColor = BalaghatTheme.colors.card
-                        ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.action_insert_today_date),
-                                        color = BalaghatTheme.colors.primaryText,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                },
-                                onClick = {
-                                    showDateFormatMenu = false
-                                    insertSnippetIntoDescription(
-                                        DateTimeUtils.formatDateForInsert(
-                                            LocalDate.now(),
-                                            preferences.insertDateFormat,
-                                            locale
-                                        )
+                                HorizontalDivider(thickness = 0.6.dp, color = BalaghatTheme.colors.divider)
+                                val timeFormats = listOf(
+                                    InsertTimeFormat.NUMERIC_24H to stringResource(R.string.format_time_numeric_24),
+                                    InsertTimeFormat.NUMERIC_12H to stringResource(R.string.format_time_numeric_12),
+                                    InsertTimeFormat.TEXTUAL to stringResource(R.string.format_time_textual)
+                                )
+                                timeFormats.forEach { (fmt, label) ->
+                                    val selected = preferences.insertTimeFormat == fmt
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = label,
+                                                color = BalaghatTheme.colors.primaryText
+                                            )
+                                        },
+                                        trailingIcon = if (selected) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Check,
+                                                    contentDescription = null,
+                                                    tint = BalaghatTheme.colors.accent,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            showTimeFormatMenu = false
+                                            viewModel.setInsertTimeFormat(fmt)
+                                            pendingTimeInsertFormat = fmt
+                                            showInsertTimePicker = true
+                                        }
                                     )
                                 }
-                            )
-                            HorizontalDivider(thickness = 0.6.dp, color = BalaghatTheme.colors.divider)
-                            val dateFormats = listOf(
-                                InsertDateFormat.NUMERIC to stringResource(R.string.format_date_numeric),
-                                InsertDateFormat.TEXTUAL_SHORT to stringResource(R.string.format_date_textual_short),
-                                InsertDateFormat.TEXTUAL_FULL to stringResource(R.string.format_date_textual_full)
-                            )
-                            dateFormats.forEach { (fmt, label) ->
-                                val selected = preferences.insertDateFormat == fmt
+                            }
+                        }
+
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .combinedClickable(
+                                        onClick = {
+                                            pendingDateInsertFormat = preferences.insertDateFormat
+                                            showInsertDatePicker = true
+                                        },
+                                        onLongClick = {
+                                            view.performLightConfirmHaptic()
+                                            showDateFormatMenu = true
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CalendarToday,
+                                    contentDescription = stringResource(R.string.label_insert_date),
+                                    tint = BalaghatTheme.colors.primaryText,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            DropdownMenu(
+                                expanded = showDateFormatMenu,
+                                onDismissRequest = { showDateFormatMenu = false },
+                                containerColor = BalaghatTheme.colors.card
+                            ) {
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            text = label,
-                                            color = BalaghatTheme.colors.primaryText
+                                            text = stringResource(R.string.action_insert_today_date),
+                                            color = BalaghatTheme.colors.primaryText,
+                                            fontWeight = FontWeight.Medium
                                         )
-                                    },
-                                    trailingIcon = if (selected) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Check,
-                                                contentDescription = null,
-                                                tint = BalaghatTheme.colors.accent,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    } else {
-                                        null
                                     },
                                     onClick = {
                                         showDateFormatMenu = false
-                                        viewModel.setInsertDateFormat(fmt)
-                                        pendingDateInsertFormat = fmt
-                                        showInsertDatePicker = true
+                                        insertSnippetIntoDescription(
+                                            DateTimeUtils.formatDateForInsert(
+                                                LocalDate.now(),
+                                                preferences.insertDateFormat,
+                                                locale
+                                            )
+                                        )
                                     }
                                 )
+                                HorizontalDivider(thickness = 0.6.dp, color = BalaghatTheme.colors.divider)
+                                val dateFormats = listOf(
+                                    InsertDateFormat.NUMERIC to stringResource(R.string.format_date_numeric),
+                                    InsertDateFormat.TEXTUAL_SHORT to stringResource(R.string.format_date_textual_short),
+                                    InsertDateFormat.TEXTUAL_FULL to stringResource(R.string.format_date_textual_full)
+                                )
+                                dateFormats.forEach { (fmt, label) ->
+                                    val selected = preferences.insertDateFormat == fmt
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = label,
+                                                color = BalaghatTheme.colors.primaryText
+                                            )
+                                        },
+                                        trailingIcon = if (selected) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Check,
+                                                    contentDescription = null,
+                                                    tint = BalaghatTheme.colors.accent,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            showDateFormatMenu = false
+                                            viewModel.setInsertDateFormat(fmt)
+                                            pendingDateInsertFormat = fmt
+                                            showInsertDatePicker = true
+                                        }
+                                    )
+                                }
                             }
                         }
-                    }
-                    IconButton(
-                        onClick = {
-                            val updated = ListFormattingUtils.toggleBulletList(descriptionField)
-                            descriptionField = updated
-                            viewModel.updateDescription(updated.text)
-                            runCatching { descriptionFocusRequester.requestFocus() }
+
+                        IconButton(
+                            onClick = {
+                                val updated = ListFormattingUtils.toggleBulletList(descriptionField)
+                                descriptionField = updated
+                                viewModel.updateDescription(updated.text)
+                                runCatching { descriptionFocusRequester.requestFocus() }
+                            },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.FormatListBulleted,
+                                contentDescription = stringResource(R.string.label_bullet_list),
+                                tint = BalaghatTheme.colors.primaryText,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.FormatListBulleted,
-                            contentDescription = stringResource(R.string.label_bullet_list),
-                            tint = BalaghatTheme.colors.primaryText
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            val updated = ListFormattingUtils.toggleNumberedList(descriptionField)
-                            descriptionField = updated
-                            viewModel.updateDescription(updated.text)
-                            runCatching { descriptionFocusRequester.requestFocus() }
+                        IconButton(
+                            onClick = {
+                                val updated = ListFormattingUtils.toggleNumberedList(descriptionField)
+                                descriptionField = updated
+                                viewModel.updateDescription(updated.text)
+                                runCatching { descriptionFocusRequester.requestFocus() }
+                            },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.FormatListNumbered,
+                                contentDescription = stringResource(R.string.label_numbered_list),
+                                tint = BalaghatTheme.colors.primaryText,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.FormatListNumbered,
-                            contentDescription = stringResource(R.string.label_numbered_list),
-                            tint = BalaghatTheme.colors.primaryText
-                        )
                     }
                 }
             }

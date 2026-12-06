@@ -4,11 +4,14 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 
 /**
- * Text formatting helpers for bullet (`• `) and numbered (`1. `) lists inside the report editor.
+ * Text formatting helpers for bullet (`• `), numbered (`1. `), checklist (`- [ ] `),
+ * bold (`**`), italic (`*`), and heading (`# `) inside the report editor.
  */
 object ListFormattingUtils {
 
     private const val BULLET_PREFIX = "• "
+    private const val CHECKBOX_UNCHECKED = "- [ ] "
+    private const val CHECKBOX_CHECKED = "- [x] "
     private val NUMBERED_LINE_REGEX = Regex("^(\\d+)\\.\\s+(.*)$")
     private val NUMBERED_PREFIX_ONLY_REGEX = Regex("^(\\d+)\\.\\s*$")
 
@@ -23,6 +26,8 @@ object ListFormattingUtils {
                         "$BULLET_PREFIX$content"
                     }
                     NUMBERED_PREFIX_ONLY_REGEX.matches(line) -> BULLET_PREFIX
+                    line.startsWith(CHECKBOX_UNCHECKED) -> "$BULLET_PREFIX${line.removePrefix(CHECKBOX_UNCHECKED)}"
+                    line.startsWith(CHECKBOX_CHECKED) -> "$BULLET_PREFIX${line.removePrefix(CHECKBOX_CHECKED)}"
                     else -> "$BULLET_PREFIX$line"
                 }
             }
@@ -59,6 +64,8 @@ object ListFormattingUtils {
                 val startNum = (previousLineNumber ?: 0) + 1
                 lines.mapIndexed { idx, line ->
                     val cleaned = line.removePrefix(BULLET_PREFIX)
+                        .removePrefix(CHECKBOX_UNCHECKED)
+                        .removePrefix(CHECKBOX_CHECKED)
                         .let { NUMBERED_LINE_REGEX.find(it)?.groupValues?.get(2) ?: it }
                     "${startNum + idx}. $cleaned"
                 }
@@ -66,8 +73,139 @@ object ListFormattingUtils {
         }
     }
 
+    fun toggleChecklist(value: TextFieldValue): TextFieldValue =
+        transformCurrentLines(value) { lines ->
+            lines.map { line ->
+                when {
+                    line.startsWith(CHECKBOX_UNCHECKED) -> CHECKBOX_CHECKED + line.removePrefix(CHECKBOX_UNCHECKED)
+                    line.startsWith(CHECKBOX_CHECKED) -> line.removePrefix(CHECKBOX_CHECKED)
+                    line.startsWith(BULLET_PREFIX) -> CHECKBOX_UNCHECKED + line.removePrefix(BULLET_PREFIX)
+                    NUMBERED_LINE_REGEX.matches(line) -> {
+                        val content = NUMBERED_LINE_REGEX.find(line)?.groupValues?.get(2).orEmpty()
+                        CHECKBOX_UNCHECKED + content
+                    }
+                    else -> CHECKBOX_UNCHECKED + line
+                }
+            }
+        }
+
+    fun toggleBold(value: TextFieldValue): TextFieldValue {
+        val text = value.text
+        val start = value.selection.min.coerceIn(0, text.length)
+        val end = value.selection.max.coerceIn(0, text.length)
+
+        if (start == end) {
+            val updated = buildString {
+                append(text, 0, start)
+                append("****")
+                append(text, start, text.length)
+            }
+            return TextFieldValue(
+                text = updated,
+                selection = TextRange(start + 2)
+            )
+        }
+
+        val selected = text.substring(start, end)
+        return if (selected.startsWith("**") && selected.endsWith("**") && selected.length >= 4) {
+            val unwrapped = selected.substring(2, selected.length - 2)
+            val updated = text.replaceRange(start, end, unwrapped)
+            TextFieldValue(
+                text = updated,
+                selection = TextRange(start, start + unwrapped.length)
+            )
+        } else {
+            val hasOuter = start >= 2 && end <= text.length - 2 &&
+                    text.substring(start - 2, start) == "**" &&
+                    text.substring(end, end + 2) == "**"
+            if (hasOuter) {
+                val updated = buildString {
+                    append(text, 0, start - 2)
+                    append(selected)
+                    append(text, end + 2, text.length)
+                }
+                TextFieldValue(
+                    text = updated,
+                    selection = TextRange(start - 2, start - 2 + selected.length)
+                )
+            } else {
+                val wrapped = "**$selected**"
+                val updated = text.replaceRange(start, end, wrapped)
+                TextFieldValue(
+                    text = updated,
+                    selection = TextRange(start, start + wrapped.length)
+                )
+            }
+        }
+    }
+
+    fun toggleItalic(value: TextFieldValue): TextFieldValue {
+        val text = value.text
+        val start = value.selection.min.coerceIn(0, text.length)
+        val end = value.selection.max.coerceIn(0, text.length)
+
+        if (start == end) {
+            val updated = buildString {
+                append(text, 0, start)
+                append("**")
+                append(text, start, text.length)
+            }
+            return TextFieldValue(
+                text = updated,
+                selection = TextRange(start + 1)
+            )
+        }
+
+        val selected = text.substring(start, end)
+        val isWrapped = selected.startsWith("*") && selected.endsWith("*") &&
+                selected.length >= 2 && (!selected.startsWith("**") || selected == "**")
+        return if (isWrapped) {
+            val unwrapped = selected.substring(1, selected.length - 1)
+            val updated = text.replaceRange(start, end, unwrapped)
+            TextFieldValue(
+                text = updated,
+                selection = TextRange(start, start + unwrapped.length)
+            )
+        } else {
+            val hasOuter = start >= 1 && end <= text.length - 1 &&
+                    text[start - 1] == '*' && text[end] == '*' &&
+                    (start < 2 || text[start - 2] != '*') &&
+                    (end > text.length - 2 || text[end + 1] != '*')
+            if (hasOuter) {
+                val updated = buildString {
+                    append(text, 0, start - 1)
+                    append(selected)
+                    append(text, end + 1, text.length)
+                }
+                TextFieldValue(
+                    text = updated,
+                    selection = TextRange(start - 1, start - 1 + selected.length)
+                )
+            } else {
+                val wrapped = "*$selected*"
+                val updated = text.replaceRange(start, end, wrapped)
+                TextFieldValue(
+                    text = updated,
+                    selection = TextRange(start, start + wrapped.length)
+                )
+            }
+        }
+    }
+
+    fun toggleHeading(value: TextFieldValue): TextFieldValue =
+        transformCurrentLines(value) { lines ->
+            lines.map { line ->
+                when {
+                    line.startsWith("### ") -> line.removePrefix("### ")
+                    line.startsWith("## ") -> "### " + line.removePrefix("## ")
+                    line.startsWith("# ") -> "## " + line.removePrefix("# ")
+                    else -> "# $line"
+                }
+            }
+        }
+
     /**
-     * Continues bullet/numbered lists automatically when the user presses Enter,
+     * Continues bullet/numbered/checklist lists automatically when the user presses Enter,
      * or exits list mode if the current list item is empty.
      */
     fun handleTextChangeWithAutoList(
@@ -89,11 +227,24 @@ object ListFormattingUtils {
         val currentLine = newText.substring(lineStart, lineEnd)
 
         return when {
-            currentLine == BULLET_PREFIX || currentLine == "-" || currentLine == "- " -> {
+            currentLine == BULLET_PREFIX || currentLine == "-" || currentLine == "- " ||
+            currentLine == CHECKBOX_UNCHECKED || currentLine == "- [ ]" ||
+            currentLine == CHECKBOX_CHECKED || currentLine == "- [x]" -> {
                 val updated = newText.removeRange(lineStart, lineEnd)
                 TextFieldValue(
                     text = updated,
                     selection = TextRange((lineStart + 1).coerceAtMost(updated.length))
+                )
+            }
+            currentLine.startsWith(CHECKBOX_UNCHECKED) || currentLine.startsWith(CHECKBOX_CHECKED) -> {
+                val updated = buildString {
+                    append(newText, 0, cursor)
+                    append(CHECKBOX_UNCHECKED)
+                    append(newText, cursor, newText.length)
+                }
+                TextFieldValue(
+                    text = updated,
+                    selection = TextRange(cursor + CHECKBOX_UNCHECKED.length)
                 )
             }
             currentLine.startsWith(BULLET_PREFIX) -> {

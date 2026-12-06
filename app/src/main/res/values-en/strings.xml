@@ -421,6 +421,8 @@
     <string name="backup_auto_status_no_perm">Warning: Lost access permission to custom folder (%1$s)</string>
     <string name="backup_auto_status_failed">Warning: Last auto-backup failed (%1$s)</string>
     <string name="backup_folder_list_title">Saved Backups in Path (%1$d)</string>
+    <string name="backup_saved_snapshots_title">Saved Backups in Path</string>
+    <string name="backup_saved_snapshots_sub">View, restore, share, or delete backups</string>
     <string name="backup_folder_empty">No backups saved in this path yet</string>
     <string name="backup_snapshot_incremental_badge">Incremental</string>
     <string name="backup_snapshot_zip_badge">ZIP archive</string>
