@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,28 +20,35 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,16 +74,21 @@ import com.example.balaghat_app.domain.util.CoordinateFormatKind
 import com.example.balaghat_app.domain.util.CoordinatesUtils
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.domain.util.ExtractedCoordinate
+import com.example.balaghat_app.domain.util.ReportTemplateFormatter
 import com.example.balaghat_app.ui.components.CoordinatesEntryDialog
 import com.example.balaghat_app.ui.components.ExtractCoordinatesDialog
 import com.example.balaghat_app.ui.components.ImageGalleryViewerDialog
 import com.example.balaghat_app.ui.components.LeadingIconWithFormatBadge
 import com.example.balaghat_app.ui.components.OneUiCard
 import com.example.balaghat_app.ui.components.OneUiDivider
+import com.example.balaghat_app.ui.components.OneUiSnackbarHost
 import com.example.balaghat_app.ui.components.OneUiTopBar
 import com.example.balaghat_app.ui.components.ReportAttachmentsGridCard
 import com.example.balaghat_app.ui.components.ReportLocationListRow
+import com.example.balaghat_app.ui.components.ReportTextPreviewDialog
 import com.example.balaghat_app.ui.components.VerticalCoordinatesBlock
+import com.example.balaghat_app.ui.components.buildFormattedShareReportIntent
+import com.example.balaghat_app.ui.components.copyReportTextToClipboard
 import com.example.balaghat_app.ui.components.openCoordinatesInMaps
 import com.example.balaghat_app.ui.components.performDeleteHaptic
 import com.example.balaghat_app.ui.components.performLightConfirmHaptic
@@ -84,14 +98,18 @@ import com.example.balaghat_app.ui.theme.BalaghatDimens
 import com.example.balaghat_app.ui.theme.BalaghatTheme
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReportDetailScreen(
     onBack: () -> Unit,
     onEdit: (Long) -> Unit,
+    onOpenTemplateSettings: () -> Unit = {},
     onDeleted: () -> Unit,
+    scopedReportIds: List<Long> = emptyList(),
     viewModel: ReportDetailViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val extractionMode by viewModel.coordinateExtractionMode.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val view = LocalView.current
@@ -99,14 +117,41 @@ fun ReportDetailScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    val contentState = uiState as? ReportDetailUiState.Content
+    val pageIds = remember(scopedReportIds, contentState) {
+        if (contentState == null) {
+            emptyList()
+        } else {
+            val liveScoped = scopedReportIds.filter { it in contentState.reportsById }
+            when {
+                contentState.initialReportId in liveScoped -> liveScoped
+                contentState.initialReportId in contentState.reportsById -> listOf(contentState.initialReportId)
+                else -> emptyList()
+            }
+        }
+    }
+
+    var currentReportId by remember { mutableStateOf(viewModel.initialReportId) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var showPreviewDialog by remember { mutableStateOf(false) }
     var galleryStartIndex by remember { mutableStateOf<Int?>(null) }
     var extractCandidatesToReview by remember { mutableStateOf<List<ExtractedCoordinate>?>(null) }
     var editingLocationIndex by remember { mutableStateOf<Int?>(null) }
 
+    LaunchedEffect(currentReportId) {
+        showDeleteDialog = false
+        showMoreMenu = false
+        showPreviewDialog = false
+        galleryStartIndex = null
+        extractCandidatesToReview = null
+        editingLocationIndex = null
+    }
+
     val noFileAppMsg = stringResource(R.string.error_no_app_for_file)
     val noMapsAppMsg = stringResource(R.string.error_no_maps_app)
     val coordinatesCopiedMsg = stringResource(R.string.coordinates_copied)
+    val reportCopiedMsg = stringResource(R.string.report_copied)
     val extractAddedTemplate = stringResource(R.string.extract_coordinates_added)
     val shareTitle = stringResource(R.string.action_share)
     val untitledLabel = stringResource(R.string.untitled_report)
@@ -118,23 +163,24 @@ fun ReportDetailScreen(
         scope.launch { snackbarHostState.showSnackbar(coordinatesCopiedMsg) }
     }
 
+    val currentDetails = contentState?.reportsById?.get(currentReportId)
+        ?: pageIds.firstOrNull()?.let { contentState?.reportsById?.get(it) }
+    val currentImagePaths = remember(currentDetails) {
+        currentDetails?.attachments
+            ?.filter { it.kind == AttachmentKind.IMAGE }
+            ?.map { it.filePath }
+            .orEmpty()
+    }
+
     Scaffold(
         containerColor = BalaghatTheme.colors.background,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+        snackbarHost = { OneUiSnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
-            val currentDetails = (uiState as? ReportDetailUiState.Content)?.details
-            val currentImagePaths = remember(currentDetails) {
-                currentDetails?.attachments
-                    ?.filter { it.kind == AttachmentKind.IMAGE }
-                    ?.map { it.filePath }
-                    .orEmpty()
-            }
-
             OneUiTopBar(
                 title = stringResource(R.string.title_report_details),
                 showBack = true,
@@ -151,13 +197,32 @@ fun ReportDetailScreen(
                         }
                         IconButton(
                             onClick = {
+                                val text = ReportTemplateFormatter.formatReport(
+                                    details = currentDetails,
+                                    preferences = preferences,
+                                    untitledFallback = untitledLabel
+                                )
+                                copyReportTextToClipboard(context, view, text)
+                                scope.launch { snackbarHostState.showSnackbar(reportCopiedMsg) }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = stringResource(R.string.action_copy),
+                                tint = BalaghatTheme.colors.primaryText,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
                                 val imageUris = currentImagePaths.mapNotNull { path ->
                                     viewModel.createContentUri(path)
                                 }
-                                val shareIntent = buildShareReportIntent(
-                                    currentDetails,
-                                    imageUris,
-                                    untitledLabel
+                                val shareIntent = buildFormattedShareReportIntent(
+                                    details = currentDetails,
+                                    preferences = preferences,
+                                    imageUris = imageUris,
+                                    untitledFallback = untitledLabel
                                 )
                                 appLockManager.startExternalActivitySafely(
                                     context = context,
@@ -172,26 +237,74 @@ fun ReportDetailScreen(
                                 modifier = Modifier.size(21.dp)
                             )
                         }
-                        IconButton(onClick = { showDeleteDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = stringResource(R.string.action_delete),
-                                tint = BalaghatTheme.colors.primaryText,
-                                modifier = Modifier.size(22.dp)
-                            )
+                        Box {
+                            IconButton(onClick = { showMoreMenu = true }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.MoreVert,
+                                    contentDescription = stringResource(R.string.action_more),
+                                    tint = BalaghatTheme.colors.primaryText,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showMoreMenu,
+                                onDismissRequest = { showMoreMenu = false },
+                                containerColor = BalaghatTheme.colors.card
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.action_preview),
+                                            color = BalaghatTheme.colors.primaryText
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Visibility,
+                                            contentDescription = null,
+                                            tint = BalaghatTheme.colors.primaryText,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showPreviewDialog = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.action_delete),
+                                            color = BalaghatTheme.colors.primaryText
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = null,
+                                            tint = BalaghatTheme.colors.secondaryText,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showDeleteDialog = true
+                                    }
+                                )
+                            }
                         }
                     }
                 }
             )
 
-            when (val state = uiState) {
-                ReportDetailUiState.Loading -> {
+            when {
+                contentState == null -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = BalaghatTheme.colors.accent)
                     }
                 }
 
-                ReportDetailUiState.NotFound -> {
+                pageIds.isEmpty() -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
                             text = stringResource(R.string.report_not_found),
@@ -201,264 +314,70 @@ fun ReportDetailScreen(
                     }
                 }
 
-                is ReportDetailUiState.Content -> {
-                    val details = state.details
-                    val imagePaths = remember(details.attachments) {
-                        details.attachments
-                            .filter { it.kind == AttachmentKind.IMAGE }
-                            .map { it.filePath }
+                else -> {
+                    val pagerState = rememberPagerState(
+                        initialPage = pageIds.indexOf(contentState.initialReportId).coerceAtLeast(0),
+                        pageCount = { pageIds.size }
+                    )
+                    val activePageReportId = pageIds.getOrNull(pagerState.currentPage)
+                    LaunchedEffect(activePageReportId) {
+                        if (activePageReportId != null) {
+                            currentReportId = activePageReportId
+                        }
                     }
 
-                    Column(
+                    HorizontalPager(
+                        state = pagerState,
+                        key = { index -> pageIds[index] },
+                        userScrollEnabled = pageIds.size > 1,
+                        beyondViewportPageCount = 1,
                         modifier = Modifier
+                            .fillMaxWidth()
                             .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                            .padding(bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // Summary card
-                        OneUiCard(
-                            cornerRadius = BalaghatDimens.CompactCardCornerRadius,
-                            contentPaddingVertical = 16.dp
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = BalaghatTheme.colors.decorativeNavy
-                                        ) {
-                                            Text(
-                                                text = details.type.name,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = BalaghatTheme.colors.primaryText,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                                            )
-                                        }
-                                        details.source?.let { src ->
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = BalaghatTheme.colors.decorativeNavy
-                                            ) {
-                                                Text(
-                                                    text = src.name,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = if (BalaghatTheme.colors.isDark) {
-                                                        BalaghatTheme.colors.primaryText.copy(alpha = 0.85f)
-                                                    } else {
-                                                        BalaghatTheme.colors.secondaryText
-                                                    },
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Text(
-                                        text = "${DateTimeUtils.formatDate(details.report.reportDate)} · ${DateTimeUtils.formatTime(details.report.reportDate)}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = BalaghatTheme.colors.secondaryText
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.height(14.dp))
-
-                                Text(
-                                    text = details.report.displayTitle(untitledLabel),
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = BalaghatTheme.colors.primaryText
-                                )
-
-                                if (details.report.description.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(14.dp))
-                                    OneUiDivider(inset = 0.dp)
-                                    Spacer(modifier = Modifier.height(14.dp))
-                                    Text(
-                                        text = details.report.description,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = BalaghatTheme.colors.primaryText
-                                    )
-                                }
+                    ) { page ->
+                        val pageReportId = pageIds[page]
+                        val details = contentState.reportsById[pageReportId]
+                        if (details != null) {
+                            val pageImagePaths = remember(details.attachments) {
+                                details.attachments
+                                    .filter { it.kind == AttachmentKind.IMAGE }
+                                    .map { it.filePath }
                             }
-                        }
-
-                        val extractedCandidates = remember(details.report.description, details.locations, extractionMode) {
-                            if (extractionMode == AutoCoordinateExtractionMode.MANUAL_ONLY) {
-                                emptyList()
-                            } else {
-                                CoordinatesUtils.extractFromText(details.report.description)
-                                    .filterNot { candidate ->
-                                        details.locations.any { existing ->
-                                            CoordinatesUtils.isNearEqual(
-                                                existing.latitude,
-                                                existing.longitude,
-                                                candidate.latitude,
-                                                candidate.longitude
-                                            )
-                                        }
-                                    }
-                            }
-                        }
-
-                        // Locations card
-                        if (details.locations.isNotEmpty() || extractedCandidates.isNotEmpty()) {
-                            OneUiCard(
-                                cornerRadius = BalaghatDimens.CompactCardCornerRadius,
-                                contentPaddingVertical = 8.dp
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.label_locations),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = BalaghatTheme.colors.secondaryText
-                                    )
-                                    if (extractedCandidates.isNotEmpty()) {
-                                        TextButton(
-                                            onClick = { extractCandidatesToReview = extractedCandidates }
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Search,
-                                                contentDescription = null,
-                                                tint = BalaghatTheme.colors.accent,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = stringResource(R.string.extract_coordinates_action),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = BalaghatTheme.colors.accent
-                                            )
-                                        }
-                                    }
-                                }
-                                if (details.locations.isEmpty()) {
-                                    val firstCandidate = extractedCandidates.first()
-                                    val firstText = if (firstCandidate.formatKind == CoordinateFormatKind.LINK) {
-                                        CoordinatesUtils.format(firstCandidate.latitude, firstCandidate.longitude)
-                                    } else {
-                                        firstCandidate.rawText
-                                    }
-                                    val (line1, line2) = CoordinatesUtils.splitVerticalLines(
-                                        rawText = firstText,
-                                        kind = firstCandidate.formatKind,
-                                        latitude = firstCandidate.latitude,
-                                        longitude = firstCandidate.longitude
-                                    )
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { extractCandidatesToReview = extractedCandidates }
-                                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        LeadingIconWithFormatBadge(
-                                            icon = Icons.Outlined.Search,
-                                            formatBadge = firstCandidate.formatKind.shortBadge()
+                            ReportDetailPageContent(
+                                details = details,
+                                untitledLabel = untitledLabel,
+                                extractionMode = extractionMode,
+                                onExtractCoordinates = { candidates ->
+                                    extractCandidatesToReview = candidates
+                                },
+                                onCopyCoordinates = copyCoordinates,
+                                onEditLocation = { index ->
+                                    view.performLightConfirmHaptic()
+                                    editingLocationIndex = index
+                                },
+                                onOpenCoordinatesInMaps = { location ->
+                                    if (!openCoordinatesInMaps(
+                                            context = context,
+                                            appLockManager = appLockManager,
+                                            latitude = location.latitude,
+                                            longitude = location.longitude,
+                                            label = location.name
                                         )
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.Center
-                                        ) {
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.extract_coordinates_found,
-                                                    extractedCandidates.size
-                                                ),
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                color = BalaghatTheme.colors.primaryText,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            VerticalCoordinatesBlock(
-                                                line1 = line1,
-                                                line2 = line2,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = BalaghatTheme.colors.secondaryText
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                            contentDescription = null,
-                                            tint = BalaghatTheme.colors.secondaryText,
-                                            modifier = Modifier.size(20.dp)
-                                        )
+                                    ) {
+                                        scope.launch { snackbarHostState.showSnackbar(noMapsAppMsg) }
                                     }
-                                }
-                                details.locations.forEachIndexed { index, location ->
-                                    ReportLocationListRow(
-                                        location = location,
-                                        onClick = { copyCoordinates(location) },
-                                        onLongClick = {
-                                            view.performLightConfirmHaptic()
-                                            editingLocationIndex = index
-                                        },
-                                        trailingContent = {
-                                            TextButton(
-                                                onClick = {
-                                                    if (!openCoordinatesInMaps(
-                                                            context = context,
-                                                            appLockManager = appLockManager,
-                                                            latitude = location.latitude,
-                                                            longitude = location.longitude,
-                                                            label = location.name
-                                                        )
-                                                    ) {
-                                                        scope.launch { snackbarHostState.showSnackbar(noMapsAppMsg) }
-                                                    }
-                                                }
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                                                    contentDescription = stringResource(R.string.label_open_in_maps),
-                                                    tint = BalaghatTheme.colors.accent,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
-                                    )
-                                    if (index < details.locations.lastIndex) {
-                                        OneUiDivider()
-                                    }
-                                }
-                            }
-                        }
-
-                        // Attachments grid card
-                        if (details.attachments.isNotEmpty()) {
-                            ReportAttachmentsGridCard(
-                                attachments = details.attachments,
-                                formatSize = viewModel::formatAttachmentSize,
-                                cardCornerRadius = BalaghatDimens.CompactCardCornerRadius,
-                                tileCornerRadius = BalaghatDimens.TileCornerRadius,
-                                onItemClick = { _, attachment ->
-                                    if (attachment.kind == AttachmentKind.IMAGE) {
-                                        val idx = imagePaths.indexOf(attachment.filePath)
+                                },
+                                formatAttachmentSize = viewModel::formatAttachmentSize,
+                                onAttachmentClick = { attachmentPath, isImage ->
+                                    if (isImage) {
+                                        val idx = pageImagePaths.indexOf(attachmentPath)
                                         galleryStartIndex = idx.coerceAtLeast(0)
                                     } else {
-                                        val uri = viewModel.createContentUri(attachment.filePath)
+                                        val uri = viewModel.createContentUri(attachmentPath)
                                         if (uri == null) {
                                             scope.launch { snackbarHostState.showSnackbar(noFileAppMsg) }
                                         } else {
-                                            val mime = viewModel.resolveMimeType(attachment.filePath)
+                                            val mime = viewModel.resolveMimeType(attachmentPath)
                                             val viewIntent = Intent(Intent.ACTION_VIEW).apply {
                                                 setDataAndType(uri, mime)
                                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -477,21 +396,23 @@ fun ReportDetailScreen(
                         }
                     }
 
-                    if (galleryStartIndex != null) {
+                    val activeDetails = currentDetails
+                    if (galleryStartIndex != null && activeDetails != null) {
                         ImageGalleryViewerDialog(
-                            imagePaths = imagePaths,
+                            imagePaths = currentImagePaths,
                             initialIndex = galleryStartIndex ?: 0,
                             onDismiss = { galleryStartIndex = null }
                         )
                     }
 
                     val reviewCandidates = extractCandidatesToReview
-                    if (reviewCandidates != null) {
+                    if (reviewCandidates != null && activeDetails != null) {
+                        val targetReportId = activeDetails.report.id
                         ExtractCoordinatesDialog(
                             candidates = reviewCandidates,
                             onConfirm = { selectedLocations ->
                                 extractCandidatesToReview = null
-                                viewModel.addExtractedLocations(selectedLocations) { addedCount ->
+                                viewModel.addExtractedLocations(targetReportId, selectedLocations) { addedCount ->
                                     scope.launch {
                                         if (addedCount > 0) {
                                             snackbarHostState.showSnackbar(
@@ -506,13 +427,15 @@ fun ReportDetailScreen(
                     }
 
                     val editLocIdx = editingLocationIndex
-                    val targetEditingLocation = editLocIdx?.let { details.locations.getOrNull(it) }
-                    if (editLocIdx != null && targetEditingLocation != null) {
+                    val targetEditingLocation = editLocIdx?.let { activeDetails?.locations?.getOrNull(it) }
+                    if (editLocIdx != null && targetEditingLocation != null && activeDetails != null) {
+                        val targetReportId = activeDetails.report.id
                         CoordinatesEntryDialog(
                             initialLocation = targetEditingLocation,
                             onConfirm = { lat, lon, name, formatKind, formattedText ->
                                 editingLocationIndex = null
                                 viewModel.updateLocation(
+                                    targetReportId = targetReportId,
                                     index = editLocIdx,
                                     latitude = lat,
                                     longitude = lon,
@@ -530,7 +453,38 @@ fun ReportDetailScreen(
         }
     }
 
-    if (showDeleteDialog) {
+    val previewDetails = currentDetails
+    if (showPreviewDialog && previewDetails != null) {
+        ReportTextPreviewDialog(
+            details = previewDetails,
+            preferences = preferences,
+            untitledFallback = untitledLabel,
+            onCopy = { formattedText ->
+                copyReportTextToClipboard(context, view, formattedText)
+                scope.launch { snackbarHostState.showSnackbar(reportCopiedMsg) }
+            },
+            onShare = { selectedTemplateId ->
+                val imageUris = currentImagePaths.mapNotNull { path ->
+                    viewModel.createContentUri(path)
+                }
+                val shareIntent = buildFormattedShareReportIntent(
+                    details = previewDetails,
+                    preferences = preferences,
+                    imageUris = imageUris,
+                    untitledFallback = untitledLabel,
+                    templateIdOverride = selectedTemplateId
+                )
+                appLockManager.startExternalActivitySafely(
+                    context = context,
+                    intent = Intent.createChooser(shareIntent, shareTitle)
+                )
+            },
+            onDone = { showPreviewDialog = false }
+        )
+    }
+
+    val deleteTargetId = currentDetails?.report?.id
+    if (showDeleteDialog && deleteTargetId != null) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             containerColor = BalaghatTheme.colors.card,
@@ -551,7 +505,7 @@ fun ReportDetailScreen(
                     onClick = {
                         showDeleteDialog = false
                         view.performDeleteHaptic()
-                        viewModel.deleteReport(onDeleted = onDeleted)
+                        viewModel.deleteReport(deleteTargetId, onDeleted = onDeleted)
                     }
                 ) {
                     Text(
@@ -572,51 +526,252 @@ fun ReportDetailScreen(
     }
 }
 
-private fun buildShareReportIntent(
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReportDetailPageContent(
     details: ReportWithDetails,
-    imageUris: List<Uri>,
-    untitledFallback: String
-): Intent {
-    val displayTitle = details.report.displayTitle(untitledFallback)
-    val text = buildString {
-        appendLine(displayTitle)
-        val sourcePart = details.source?.let { " · ${it.name}" }.orEmpty()
-        appendLine("${details.type.name}$sourcePart · ${DateTimeUtils.formatDate(details.report.reportDate)} ${DateTimeUtils.formatTime(details.report.reportDate)}")
-        if (details.locations.isNotEmpty()) {
-            val locText = details.locations.joinToString(" | ") { loc ->
-                val badge = "[${loc.formatKind.shortBadge()}]"
-                val coords = loc.resolvedCoordinateText()
-                if (!loc.name.isNullOrBlank()) "$badge ${loc.name} · $coords" else "$badge $coords"
+    untitledLabel: String,
+    extractionMode: AutoCoordinateExtractionMode,
+    onExtractCoordinates: (List<ExtractedCoordinate>) -> Unit,
+    onCopyCoordinates: (ReportLocation) -> Unit,
+    onEditLocation: (Int) -> Unit,
+    onOpenCoordinatesInMaps: (ReportLocation) -> Unit,
+    formatAttachmentSize: (Long?) -> String?,
+    onAttachmentClick: (filePath: String, isImage: Boolean) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Summary card
+        OneUiCard(
+            cornerRadius = BalaghatDimens.CompactCardCornerRadius,
+            contentPaddingVertical = 16.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+            ) {
+                val metadataChips = listOfNotNull(
+                    details.type?.name,
+                    details.source?.name,
+                    details.primarySource?.name,
+                    details.classification?.name
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    FlowRow(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .padding(end = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        metadataChips.forEachIndexed { chipIndex, chipLabel ->
+                            Surface(
+                                shape = CircleShape,
+                                color = BalaghatTheme.colors.decorativeNavy
+                            ) {
+                                Text(
+                                    text = chipLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (chipIndex == 0 && details.type != null) {
+                                        BalaghatTheme.colors.primaryText
+                                    } else if (BalaghatTheme.colors.isDark) {
+                                        BalaghatTheme.colors.primaryText.copy(alpha = 0.85f)
+                                    } else {
+                                        BalaghatTheme.colors.secondaryText
+                                    },
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = "${DateTimeUtils.formatDate(details.report.reportDate)} · ${DateTimeUtils.formatTime(details.report.reportDate)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = BalaghatTheme.colors.secondaryText
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = details.report.displayTitle(untitledLabel),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = BalaghatTheme.colors.primaryText
+                )
+
+                if (details.report.description.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    OneUiDivider(inset = 0.dp)
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = details.report.description,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = BalaghatTheme.colors.primaryText
+                    )
+                }
             }
-            appendLine(locText)
-        }
-        if (details.report.description.isNotBlank()) {
-            appendLine()
-            append(details.report.description)
-        }
-    }
-
-    return when {
-        imageUris.isEmpty() -> Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, displayTitle)
-            putExtra(Intent.EXTRA_TEXT, text)
         }
 
-        imageUris.size == 1 -> Intent(Intent.ACTION_SEND).apply {
-            type = "image/*"
-            putExtra(Intent.EXTRA_SUBJECT, displayTitle)
-            putExtra(Intent.EXTRA_TEXT, text)
-            putExtra(Intent.EXTRA_STREAM, imageUris.first())
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val extractedCandidates = remember(details.report.description, details.locations, extractionMode) {
+            if (extractionMode == AutoCoordinateExtractionMode.MANUAL_ONLY) {
+                emptyList()
+            } else {
+                CoordinatesUtils.extractFromText(details.report.description)
+                    .filterNot { candidate ->
+                        details.locations.any { existing ->
+                            CoordinatesUtils.isNearEqual(
+                                existing.latitude,
+                                existing.longitude,
+                                candidate.latitude,
+                                candidate.longitude
+                            )
+                        }
+                    }
+            }
         }
 
-        else -> Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-            type = "image/*"
-            putExtra(Intent.EXTRA_SUBJECT, displayTitle)
-            putExtra(Intent.EXTRA_TEXT, text)
-            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(imageUris))
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // Locations card
+        if (details.locations.isNotEmpty() || extractedCandidates.isNotEmpty()) {
+            OneUiCard(
+                cornerRadius = BalaghatDimens.CompactCardCornerRadius,
+                contentPaddingVertical = 8.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.label_locations),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = BalaghatTheme.colors.secondaryText
+                    )
+                    if (extractedCandidates.isNotEmpty()) {
+                        TextButton(
+                            onClick = { onExtractCoordinates(extractedCandidates) }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = null,
+                                tint = BalaghatTheme.colors.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.extract_coordinates_action),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = BalaghatTheme.colors.accent
+                            )
+                        }
+                    }
+                }
+                if (details.locations.isEmpty()) {
+                    val firstCandidate = extractedCandidates.first()
+                    val firstText = if (firstCandidate.formatKind == CoordinateFormatKind.LINK) {
+                        CoordinatesUtils.format(firstCandidate.latitude, firstCandidate.longitude)
+                    } else {
+                        firstCandidate.rawText
+                    }
+                    val (line1, line2) = CoordinatesUtils.splitVerticalLines(
+                        rawText = firstText,
+                        kind = firstCandidate.formatKind,
+                        latitude = firstCandidate.latitude,
+                        longitude = firstCandidate.longitude
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onExtractCoordinates(extractedCandidates) }
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LeadingIconWithFormatBadge(
+                            icon = Icons.Outlined.Search,
+                            formatBadge = firstCandidate.formatKind.shortBadge()
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.extract_coordinates_found,
+                                    extractedCandidates.size
+                                ),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = BalaghatTheme.colors.primaryText,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            VerticalCoordinatesBlock(
+                                line1 = line1,
+                                line2 = line2,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = BalaghatTheme.colors.secondaryText
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = BalaghatTheme.colors.secondaryText,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                details.locations.forEachIndexed { index, location ->
+                    ReportLocationListRow(
+                        location = location,
+                        onClick = { onCopyCoordinates(location) },
+                        onLongClick = { onEditLocation(index) },
+                        trailingContent = {
+                            TextButton(
+                                onClick = { onOpenCoordinatesInMaps(location) }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                    contentDescription = stringResource(R.string.label_open_in_maps),
+                                    tint = BalaghatTheme.colors.accent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    )
+                    if (index < details.locations.lastIndex) {
+                        OneUiDivider()
+                    }
+                }
+            }
+        }
+
+        // Attachments grid card
+        if (details.attachments.isNotEmpty()) {
+            ReportAttachmentsGridCard(
+                attachments = details.attachments,
+                formatSize = formatAttachmentSize,
+                cardCornerRadius = BalaghatDimens.CompactCardCornerRadius,
+                tileCornerRadius = BalaghatDimens.TileCornerRadius,
+                onItemClick = { _, attachment ->
+                    onAttachmentClick(
+                        attachment.filePath,
+                        attachment.kind == AttachmentKind.IMAGE
+                    )
+                }
+            )
         }
     }
 }

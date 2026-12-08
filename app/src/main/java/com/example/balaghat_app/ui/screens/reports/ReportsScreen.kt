@@ -15,27 +15,33 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FilterAlt
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Source
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,7 +49,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -68,7 +74,9 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import com.example.balaghat_app.R
 import com.example.balaghat_app.data.export.ExcelImportPreview
 import com.example.balaghat_app.data.export.ExportFormat
+import com.example.balaghat_app.domain.model.ReportClassification
 import com.example.balaghat_app.domain.model.ReportFilter
+import com.example.balaghat_app.domain.model.ReportPrimarySource
 import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.util.DateTimeUtils
@@ -76,6 +84,7 @@ import com.example.balaghat_app.ui.components.ExcelImportPreviewDialog
 import com.example.balaghat_app.ui.components.OneUiCapsuleTabs
 import com.example.balaghat_app.ui.components.OneUiDivider
 import com.example.balaghat_app.ui.components.OneUiListRow
+import com.example.balaghat_app.ui.components.OneUiSnackbarHost
 import com.example.balaghat_app.ui.components.OneUiTopBar
 import com.example.balaghat_app.ui.components.performDeleteHaptic
 import com.example.balaghat_app.ui.components.performLightConfirmHaptic
@@ -102,10 +111,14 @@ fun ReportsScreen(
     val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val dayReports by viewModel.dayReports.collectAsStateWithLifecycle()
+    @Suppress("UNUSED_VARIABLE")
+    val filteredReportIds by viewModel.filteredReportIds.collectAsStateWithLifecycle()
     val pagedGroupedReports = viewModel.pagedGroupedReports.collectAsLazyPagingItems()
     val dayCounts by viewModel.dayCounts.collectAsStateWithLifecycle()
     val types by viewModel.types.collectAsStateWithLifecycle()
     val sources by viewModel.sources.collectAsStateWithLifecycle()
+    val primarySources by viewModel.primarySources.collectAsStateWithLifecycle()
+    val classifications by viewModel.classifications.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
     val selectedReportIds by viewModel.selectedReportIds.collectAsStateWithLifecycle()
@@ -117,6 +130,8 @@ fun ReportsScreen(
     var showBulkDeleteDialog by remember { mutableStateOf(false) }
     var showBulkTypeSheet by remember { mutableStateOf(false) }
     var showBulkSourceSheet by remember { mutableStateOf(false) }
+    var showBulkPrimarySourceSheet by remember { mutableStateOf(false) }
+    var showBulkClassificationSheet by remember { mutableStateOf(false) }
 
     BackHandler(enabled = isSelectionMode) {
         viewModel.clearSelection()
@@ -143,11 +158,13 @@ fun ReportsScreen(
     val importExcelEmptyMsg = stringResource(R.string.import_excel_empty)
     val importExcelErrorMsg = stringResource(R.string.import_excel_error)
 
-    val filterSummary = remember(filter, types, sources, withoutLocationLabel) {
+    val filterSummary = remember(filter, types, sources, primarySources, classifications, withoutLocationLabel) {
         buildFilterSummary(
             filter = filter,
             types = types,
             sources = sources,
+            primarySources = primarySources,
+            classifications = classifications,
             withoutLocationLabel = withoutLocationLabel
         )
     }
@@ -318,6 +335,8 @@ fun ReportsScreen(
                     filter = filter,
                     types = types,
                     sources = sources,
+                    primarySources = primarySources,
+                    classifications = classifications,
                     onClearFilter = viewModel::clearFilter,
                     onOpenFilter = { showSearchFilterSheet = true }
                 )
@@ -369,6 +388,8 @@ fun ReportsScreen(
                 BulkSelectionBottomBar(
                     onChangeType = { showBulkTypeSheet = true },
                     onChangeSource = { showBulkSourceSheet = true },
+                    onChangePrimarySource = { showBulkPrimarySourceSheet = true },
+                    onChangeClassification = { showBulkClassificationSheet = true },
                     onExport = {
                         viewModel.checkCanExport(
                             onReady = { showExportSheet = true },
@@ -380,11 +401,12 @@ fun ReportsScreen(
             }
         }
 
-        SnackbarHost(
+        OneUiSnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 84.dp)
+            bottomPadding = if (isSelectionMode) 80.dp else 28.dp,
+            applyNavigationBarsPadding = false,
+            applyImePadding = false,
+            modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
 
@@ -393,6 +415,8 @@ fun ReportsScreen(
             currentFilter = filter,
             types = types,
             sources = sources,
+            primarySources = primarySources,
+            classifications = classifications,
             weekStartDay = preferences.weekStartDay,
             locale = locale,
             onApply = viewModel::updateFilter,
@@ -517,98 +541,130 @@ fun ReportsScreen(
     }
 
     if (showBulkTypeSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showBulkTypeSheet = false },
-            sheetState = sheetState,
-            shape = RoundedCornerShape(
-                topStart = BalaghatDimens.BottomSheetCornerRadius,
-                topEnd = BalaghatDimens.BottomSheetCornerRadius
-            ),
-            containerColor = BalaghatTheme.colors.card
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.bulk_change_type),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = BalaghatTheme.colors.primaryText,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
-                )
-                types.forEachIndexed { index, type ->
-                    OneUiListRow(
-                        title = type.name,
-                        showChevron = false,
-                        onClick = {
-                            showBulkTypeSheet = false
-                            view.performLightConfirmHaptic()
-                            viewModel.changeTypeForSelected(type.id) { count ->
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(String.format(bulkUpdatedTemplate, count))
-                                }
-                            }
-                        }
-                    )
-                    if (index < types.lastIndex) {
-                        OneUiDivider()
+        BulkCategoryPickerSheet(
+            title = stringResource(R.string.bulk_change_type),
+            noItemLabel = stringResource(R.string.label_no_type),
+            items = types.map { it.id to it.name },
+            onSelect = { typeId ->
+                showBulkTypeSheet = false
+                view.performLightConfirmHaptic()
+                viewModel.changeTypeForSelected(typeId) { count ->
+                    scope.launch {
+                        snackbarHostState.showSnackbar(String.format(bulkUpdatedTemplate, count))
                     }
                 }
-            }
-        }
+            },
+            onDismiss = { showBulkTypeSheet = false }
+        )
     }
 
     if (showBulkSourceSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showBulkSourceSheet = false },
-            sheetState = sheetState,
-            shape = RoundedCornerShape(
-                topStart = BalaghatDimens.BottomSheetCornerRadius,
-                topEnd = BalaghatDimens.BottomSheetCornerRadius
-            ),
-            containerColor = BalaghatTheme.colors.card
+        BulkCategoryPickerSheet(
+            title = stringResource(R.string.bulk_change_source),
+            noItemLabel = stringResource(R.string.label_no_source),
+            items = sources.map { it.id to it.name },
+            onSelect = { sourceId ->
+                showBulkSourceSheet = false
+                view.performLightConfirmHaptic()
+                viewModel.changeSourceForSelected(sourceId) { count ->
+                    scope.launch {
+                        snackbarHostState.showSnackbar(String.format(bulkUpdatedTemplate, count))
+                    }
+                }
+            },
+            onDismiss = { showBulkSourceSheet = false }
+        )
+    }
+
+    if (showBulkPrimarySourceSheet) {
+        BulkCategoryPickerSheet(
+            title = stringResource(R.string.bulk_change_primary_source),
+            noItemLabel = stringResource(R.string.label_no_primary_source),
+            items = primarySources.map { it.id to it.name },
+            onSelect = { id ->
+                showBulkPrimarySourceSheet = false
+                view.performLightConfirmHaptic()
+                viewModel.changePrimarySourceForSelected(id) { count ->
+                    scope.launch {
+                        snackbarHostState.showSnackbar(String.format(bulkUpdatedTemplate, count))
+                    }
+                }
+            },
+            onDismiss = { showBulkPrimarySourceSheet = false }
+        )
+    }
+
+    if (showBulkClassificationSheet) {
+        BulkCategoryPickerSheet(
+            title = stringResource(R.string.bulk_change_classification),
+            noItemLabel = stringResource(R.string.label_no_classification),
+            items = classifications.map { it.id to it.name },
+            onSelect = { id ->
+                showBulkClassificationSheet = false
+                view.performLightConfirmHaptic()
+                viewModel.changeClassificationForSelected(id) { count ->
+                    scope.launch {
+                        snackbarHostState.showSnackbar(String.format(bulkUpdatedTemplate, count))
+                    }
+                }
+            },
+            onDismiss = { showBulkClassificationSheet = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BulkCategoryPickerSheet(
+    title: String,
+    noItemLabel: String,
+    items: List<Pair<Long, String>>,
+    onSelect: (Long?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(
+            topStart = BalaghatDimens.BottomSheetCornerRadius,
+            topEnd = BalaghatDimens.BottomSheetCornerRadius
+        ),
+        containerColor = BalaghatTheme.colors.card,
+        tonalElevation = 0.dp,
+        scrimColor = Color.Black.copy(alpha = if (BalaghatTheme.colors.isDark) 0.72f else 0.36f),
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = BalaghatTheme.colors.divider)
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 24.dp)
         ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = BalaghatTheme.colors.primaryText,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 24.dp)
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState())
             ) {
-                Text(
-                    text = stringResource(R.string.bulk_change_source),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = BalaghatTheme.colors.primaryText,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
-                )
                 OneUiListRow(
-                    title = stringResource(R.string.label_no_source),
+                    title = noItemLabel,
                     showChevron = false,
-                    onClick = {
-                        showBulkSourceSheet = false
-                        view.performLightConfirmHaptic()
-                        viewModel.changeSourceForSelected(null) { count ->
-                            scope.launch {
-                                snackbarHostState.showSnackbar(String.format(bulkUpdatedTemplate, count))
-                            }
-                        }
-                    }
+                    onClick = { onSelect(null) }
                 )
-                sources.forEach { source ->
+                items.forEach { (id, name) ->
                     OneUiDivider()
                     OneUiListRow(
-                        title = source.name,
+                        title = name,
                         showChevron = false,
-                        onClick = {
-                            showBulkSourceSheet = false
-                            view.performLightConfirmHaptic()
-                            viewModel.changeSourceForSelected(source.id) { count ->
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(String.format(bulkUpdatedTemplate, count))
-                                }
-                            }
-                        }
+                        onClick = { onSelect(id) }
                     )
                 }
             }
@@ -620,6 +676,8 @@ fun ReportsScreen(
 private fun BulkSelectionBottomBar(
     onChangeType: () -> Unit,
     onChangeSource: () -> Unit,
+    onChangePrimarySource: () -> Unit,
+    onChangeClassification: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -633,35 +691,48 @@ private fun BulkSelectionBottomBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .height(64.dp)
                     .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BulkActionItem(
                     icon = Icons.Outlined.Category,
                     label = stringResource(R.string.label_filter_by_type),
                     onClick = onChangeType,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.widthIn(min = 72.dp).padding(horizontal = 4.dp)
+                )
+                BulkActionItem(
+                    icon = Icons.Outlined.Info,
+                    label = stringResource(R.string.label_filter_by_source),
+                    onClick = onChangeSource,
+                    modifier = Modifier.widthIn(min = 72.dp).padding(horizontal = 4.dp)
                 )
                 BulkActionItem(
                     icon = Icons.Outlined.Source,
-                    label = stringResource(R.string.label_filter_by_source),
-                    onClick = onChangeSource,
-                    modifier = Modifier.weight(1f)
+                    label = stringResource(R.string.label_filter_by_primary_source),
+                    onClick = onChangePrimarySource,
+                    modifier = Modifier.widthIn(min = 72.dp).padding(horizontal = 4.dp)
+                )
+                BulkActionItem(
+                    icon = Icons.AutoMirrored.Outlined.Label,
+                    label = stringResource(R.string.label_filter_by_classification),
+                    onClick = onChangeClassification,
+                    modifier = Modifier.widthIn(min = 72.dp).padding(horizontal = 4.dp)
                 )
                 BulkActionItem(
                     icon = Icons.Outlined.FileDownload,
                     label = stringResource(R.string.action_export),
                     onClick = onExport,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.widthIn(min = 68.dp).padding(horizontal = 4.dp)
                 )
                 BulkActionItem(
                     icon = Icons.Outlined.DeleteOutline,
                     label = stringResource(R.string.action_delete),
                     onClick = onDelete,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.widthIn(min = 68.dp).padding(horizontal = 4.dp)
                 )
             }
         }
@@ -715,7 +786,12 @@ private fun ExportFormatSheet(
             topStart = BalaghatDimens.BottomSheetCornerRadius,
             topEnd = BalaghatDimens.BottomSheetCornerRadius
         ),
-        containerColor = BalaghatTheme.colors.card
+        containerColor = BalaghatTheme.colors.card,
+        tonalElevation = 0.dp,
+        scrimColor = Color.Black.copy(alpha = if (BalaghatTheme.colors.isDark) 0.72f else 0.36f),
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = BalaghatTheme.colors.divider)
+        }
     ) {
         Column(
             modifier = Modifier
@@ -766,16 +842,24 @@ private fun buildFilterSummary(
     filter: ReportFilter,
     types: List<ReportType>,
     sources: List<ReportSource>,
+    primarySources: List<ReportPrimarySource>,
+    classifications: List<ReportClassification>,
     withoutLocationLabel: String
 ): String? {
     if (!filter.isActive) return null
     val parts = buildList {
         if (filter.query.isNotBlank()) add("\"${filter.query.trim()}\"")
-        filter.typeId?.let { id ->
+        filter.typeIds.forEach { id ->
             types.firstOrNull { it.id == id }?.let { add(it.name) }
         }
-        filter.sourceId?.let { id ->
+        filter.sourceIds.forEach { id ->
             sources.firstOrNull { it.id == id }?.let { add(it.name) }
+        }
+        filter.primarySourceIds.forEach { id ->
+            primarySources.firstOrNull { it.id == id }?.let { add(it.name) }
+        }
+        filter.classificationIds.forEach { id ->
+            classifications.firstOrNull { it.id == id }?.let { add(it.name) }
         }
         if (filter.startDateMillis != null || filter.endDateMillis != null) {
             val from = filter.startDateMillis?.let { DateTimeUtils.formatDate(it) } ?: "..."
@@ -792,6 +876,8 @@ private fun ActiveFilterBar(
     filter: ReportFilter,
     types: List<ReportType>,
     sources: List<ReportSource>,
+    primarySources: List<ReportPrimarySource>,
+    classifications: List<ReportClassification>,
     onClearFilter: () -> Unit,
     onOpenFilter: () -> Unit
 ) {
@@ -832,14 +918,24 @@ private fun ActiveFilterBar(
         if (filter.query.isNotBlank()) {
             ActiveFilterTag(text = "\"${filter.query}\"", onClick = onOpenFilter)
         }
-        filter.typeId?.let { id ->
+        filter.typeIds.forEach { id ->
             types.firstOrNull { it.id == id }?.let { type ->
                 ActiveFilterTag(text = type.name, onClick = onOpenFilter)
             }
         }
-        filter.sourceId?.let { id ->
+        filter.sourceIds.forEach { id ->
             sources.firstOrNull { it.id == id }?.let { source ->
                 ActiveFilterTag(text = source.name, onClick = onOpenFilter)
+            }
+        }
+        filter.primarySourceIds.forEach { id ->
+            primarySources.firstOrNull { it.id == id }?.let { primarySource ->
+                ActiveFilterTag(text = primarySource.name, onClick = onOpenFilter)
+            }
+        }
+        filter.classificationIds.forEach { id ->
+            classifications.firstOrNull { it.id == id }?.let { classification ->
+                ActiveFilterTag(text = classification.name, onClick = onOpenFilter)
             }
         }
         if (filter.startDateMillis != null || filter.endDateMillis != null) {
@@ -853,7 +949,15 @@ private fun ActiveFilterBar(
                 onClick = onOpenFilter
             )
         }
-        if (filter.showAllDates && !filter.onlyWithoutLocation && filter.query.isBlank() && filter.typeId == null && filter.sourceId == null && filter.startDateMillis == null) {
+        if (filter.showAllDates &&
+            !filter.onlyWithoutLocation &&
+            filter.query.isBlank() &&
+            filter.typeIds.isEmpty() &&
+            filter.sourceIds.isEmpty() &&
+            filter.primarySourceIds.isEmpty() &&
+            filter.classificationIds.isEmpty() &&
+            filter.startDateMillis == null
+        ) {
             ActiveFilterTag(
                 text = stringResource(R.string.label_all_reports),
                 onClick = onOpenFilter

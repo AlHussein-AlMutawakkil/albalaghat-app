@@ -14,11 +14,14 @@ import com.example.balaghat_app.domain.model.AppPreferences
 import com.example.balaghat_app.domain.model.AutoBackupFrequency
 import com.example.balaghat_app.domain.model.AutoBackupStatus
 import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
+import com.example.balaghat_app.domain.model.DEFAULT_SHARE_TEMPLATE_ID
 import com.example.balaghat_app.domain.model.InsertDateFormat
 import com.example.balaghat_app.domain.model.InsertTimeFormat
+import com.example.balaghat_app.domain.model.SavedShareTemplate
 import com.example.balaghat_app.domain.model.ThemeMode
 import com.example.balaghat_app.domain.model.UntitledDisplayMode
 import com.example.balaghat_app.domain.repository.PreferencesRepository
+import com.example.balaghat_app.domain.util.ReportTemplateFormatter
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -43,6 +46,12 @@ class AppPreferencesRepositoryImpl @Inject constructor(
         val INSERT_TIME_FORMAT = stringPreferencesKey("insert_time_format")
         val INSERT_DATE_FORMAT = stringPreferencesKey("insert_date_format")
         val COORDINATE_EXTRACTION_MODE = stringPreferencesKey("coordinate_extraction_mode")
+        val SHARE_TEMPLATE = stringPreferencesKey("share_template")
+        val SHARE_LOCATION_TEMPLATE = stringPreferencesKey("share_location_template")
+        val SHARE_LOCATIONS_SEPARATOR = stringPreferencesKey("share_locations_separator")
+        val CUSTOM_SHARE_TEMPLATES = stringPreferencesKey("custom_share_templates_json")
+        val ACTIVE_SHARE_TEMPLATE_ID = stringPreferencesKey("active_share_template_id")
+        val SHOW_POST_SAVE_PREVIEW = booleanPreferencesKey("show_post_save_preview")
         val LAST_BACKUP_TIMESTAMP = longPreferencesKey("last_backup_timestamp_millis")
         val LAST_BACKUP_REPORT_COUNT = intPreferencesKey("last_backup_report_count")
         val LAST_BACKUP_SIZE_BYTES = longPreferencesKey("last_backup_size_bytes")
@@ -103,6 +112,16 @@ class AppPreferencesRepositoryImpl @Inject constructor(
             insertTimeFormat = insertTimeFormat,
             insertDateFormat = insertDateFormat,
             coordinateExtractionMode = coordinateExtractionMode,
+            shareTemplate = prefs[Keys.SHARE_TEMPLATE] ?: "",
+            shareLocationTemplate = prefs[Keys.SHARE_LOCATION_TEMPLATE] ?: "",
+            shareLocationsSeparator = prefs[Keys.SHARE_LOCATIONS_SEPARATOR] ?: "\n",
+            customShareTemplates = ReportTemplateFormatter.decodeTemplatesJson(
+                prefs[Keys.CUSTOM_SHARE_TEMPLATES]
+            ),
+            activeShareTemplateId = prefs[Keys.ACTIVE_SHARE_TEMPLATE_ID]
+                ?.takeIf { it.isNotBlank() }
+                ?: DEFAULT_SHARE_TEMPLATE_ID,
+            showPostSavePreview = prefs[Keys.SHOW_POST_SAVE_PREVIEW] ?: false,
             lastBackupTimestampMillis = prefs[Keys.LAST_BACKUP_TIMESTAMP] ?: 0L,
             lastBackupReportCount = prefs[Keys.LAST_BACKUP_REPORT_COUNT] ?: 0,
             lastBackupSizeBytes = prefs[Keys.LAST_BACKUP_SIZE_BYTES] ?: 0L,
@@ -158,6 +177,108 @@ class AppPreferencesRepositoryImpl @Inject constructor(
     override suspend fun setCoordinateExtractionMode(mode: AutoCoordinateExtractionMode) {
         context.appPreferencesDataStore.edit { prefs ->
             prefs[Keys.COORDINATE_EXTRACTION_MODE] = mode.name
+        }
+    }
+
+    override suspend fun setShareTemplateConfig(
+        reportTemplate: String,
+        locationTemplate: String,
+        locationsSeparator: String
+    ) {
+        context.appPreferencesDataStore.edit { prefs ->
+            if (reportTemplate.isBlank()) {
+                prefs.remove(Keys.SHARE_TEMPLATE)
+            } else {
+                prefs[Keys.SHARE_TEMPLATE] = reportTemplate
+            }
+            if (locationTemplate.isBlank()) {
+                prefs.remove(Keys.SHARE_LOCATION_TEMPLATE)
+            } else {
+                prefs[Keys.SHARE_LOCATION_TEMPLATE] = locationTemplate
+            }
+            prefs[Keys.SHARE_LOCATIONS_SEPARATOR] = locationsSeparator
+        }
+    }
+
+    override suspend fun setLocationTemplateConfig(
+        locationTemplate: String,
+        locationsSeparator: String
+    ) {
+        context.appPreferencesDataStore.edit { prefs ->
+            if (locationTemplate.isBlank()) {
+                prefs.remove(Keys.SHARE_LOCATION_TEMPLATE)
+            } else {
+                prefs[Keys.SHARE_LOCATION_TEMPLATE] = locationTemplate
+            }
+            prefs[Keys.SHARE_LOCATIONS_SEPARATOR] = locationsSeparator
+        }
+    }
+
+    override suspend fun setActiveShareTemplateId(templateId: String) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_SHARE_TEMPLATE_ID] = templateId.ifBlank { DEFAULT_SHARE_TEMPLATE_ID }
+        }
+    }
+
+    override suspend fun saveShareTemplate(template: SavedShareTemplate) {
+        context.appPreferencesDataStore.edit { prefs ->
+            if (template.isDefault || template.id == DEFAULT_SHARE_TEMPLATE_ID) {
+                if (template.bodyTemplate.isBlank()) {
+                    prefs.remove(Keys.SHARE_TEMPLATE)
+                } else {
+                    prefs[Keys.SHARE_TEMPLATE] = template.bodyTemplate
+                }
+            } else {
+                val existing = ReportTemplateFormatter.decodeTemplatesJson(
+                    prefs[Keys.CUSTOM_SHARE_TEMPLATES]
+                ).toMutableList()
+                val idx = existing.indexOfFirst { it.id == template.id }
+                val normalized = template.copy(
+                    name = template.name.trim(),
+                    isDefault = false
+                )
+                if (idx >= 0) {
+                    existing[idx] = normalized
+                } else {
+                    existing.add(normalized)
+                    prefs[Keys.ACTIVE_SHARE_TEMPLATE_ID] = normalized.id
+                }
+                prefs[Keys.CUSTOM_SHARE_TEMPLATES] =
+                    ReportTemplateFormatter.encodeTemplatesJson(existing)
+            }
+        }
+    }
+
+    override suspend fun deleteShareTemplate(templateId: String) {
+        if (templateId == DEFAULT_SHARE_TEMPLATE_ID) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val updated = ReportTemplateFormatter.decodeTemplatesJson(
+                prefs[Keys.CUSTOM_SHARE_TEMPLATES]
+            ).filterNot { it.id == templateId }
+            if (updated.isEmpty()) {
+                prefs.remove(Keys.CUSTOM_SHARE_TEMPLATES)
+            } else {
+                prefs[Keys.CUSTOM_SHARE_TEMPLATES] =
+                    ReportTemplateFormatter.encodeTemplatesJson(updated)
+            }
+            if (prefs[Keys.ACTIVE_SHARE_TEMPLATE_ID] == templateId) {
+                prefs[Keys.ACTIVE_SHARE_TEMPLATE_ID] = DEFAULT_SHARE_TEMPLATE_ID
+            }
+        }
+    }
+
+    override suspend fun resetDefaultTemplates() {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs.remove(Keys.SHARE_TEMPLATE)
+            prefs.remove(Keys.SHARE_LOCATION_TEMPLATE)
+            prefs.remove(Keys.SHARE_LOCATIONS_SEPARATOR)
+            prefs[Keys.ACTIVE_SHARE_TEMPLATE_ID] = DEFAULT_SHARE_TEMPLATE_ID
+        }
+    }
+
+    override suspend fun setShowPostSavePreview(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.SHOW_POST_SAVE_PREVIEW] = enabled
         }
     }
 
@@ -248,7 +369,13 @@ class AppPreferencesRepositoryImpl @Inject constructor(
         untitledDisplayMode: UntitledDisplayMode,
         insertTimeFormat: InsertTimeFormat,
         insertDateFormat: InsertDateFormat,
-        coordinateExtractionMode: AutoCoordinateExtractionMode
+        coordinateExtractionMode: AutoCoordinateExtractionMode,
+        shareTemplate: String?,
+        shareLocationTemplate: String?,
+        shareLocationsSeparator: String?,
+        customShareTemplates: List<SavedShareTemplate>?,
+        activeShareTemplateId: String?,
+        showPostSavePreview: Boolean?
     ) {
         context.appPreferencesDataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = themeMode.name
@@ -258,6 +385,28 @@ class AppPreferencesRepositoryImpl @Inject constructor(
             prefs[Keys.INSERT_TIME_FORMAT] = insertTimeFormat.name
             prefs[Keys.INSERT_DATE_FORMAT] = insertDateFormat.name
             prefs[Keys.COORDINATE_EXTRACTION_MODE] = coordinateExtractionMode.name
+            if (shareTemplate != null) {
+                if (shareTemplate.isBlank()) prefs.remove(Keys.SHARE_TEMPLATE)
+                else prefs[Keys.SHARE_TEMPLATE] = shareTemplate
+            }
+            if (shareLocationTemplate != null) {
+                if (shareLocationTemplate.isBlank()) prefs.remove(Keys.SHARE_LOCATION_TEMPLATE)
+                else prefs[Keys.SHARE_LOCATION_TEMPLATE] = shareLocationTemplate
+            }
+            if (shareLocationsSeparator != null) {
+                prefs[Keys.SHARE_LOCATIONS_SEPARATOR] = shareLocationsSeparator
+            }
+            if (customShareTemplates != null) {
+                if (customShareTemplates.isEmpty()) prefs.remove(Keys.CUSTOM_SHARE_TEMPLATES)
+                else prefs[Keys.CUSTOM_SHARE_TEMPLATES] =
+                    ReportTemplateFormatter.encodeTemplatesJson(customShareTemplates)
+            }
+            if (!activeShareTemplateId.isNullOrBlank()) {
+                prefs[Keys.ACTIVE_SHARE_TEMPLATE_ID] = activeShareTemplateId
+            }
+            if (showPostSavePreview != null) {
+                prefs[Keys.SHOW_POST_SAVE_PREVIEW] = showPostSavePreview
+            }
         }
     }
 }

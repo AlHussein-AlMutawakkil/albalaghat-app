@@ -14,10 +14,24 @@ data class BackupSourceRecord(
     val color: Long?
 )
 
+data class BackupPrimarySourceRecord(
+    val id: Long,
+    val name: String,
+    val color: Long?
+)
+
+data class BackupClassificationRecord(
+    val id: Long,
+    val name: String,
+    val color: Long?
+)
+
 data class BackupReportRecord(
     val id: Long,
-    val typeId: Long,
+    val typeId: Long? = null,
     val sourceId: Long? = null,
+    val primarySourceId: Long? = null,
+    val classificationId: Long? = null,
     val title: String,
     val description: String,
     val reportDate: Long,
@@ -51,7 +65,13 @@ data class BackupPreferencesRecord(
     val untitledDisplayMode: String,
     val insertTimeFormat: String,
     val insertDateFormat: String,
-    val coordinateExtractionMode: String
+    val coordinateExtractionMode: String,
+    val shareTemplate: String? = null,
+    val shareLocationTemplate: String? = null,
+    val shareLocationsSeparator: String? = null,
+    val customShareTemplatesJson: String? = null,
+    val activeShareTemplateId: String? = null,
+    val showPostSavePreview: Boolean? = null
 )
 
 data class BackupPayload(
@@ -60,19 +80,21 @@ data class BackupPayload(
     val appVersionName: String? = null,
     val types: List<BackupTypeRecord>,
     val sources: List<BackupSourceRecord> = emptyList(),
+    val primarySources: List<BackupPrimarySourceRecord> = emptyList(),
+    val classifications: List<BackupClassificationRecord> = emptyList(),
     val reports: List<BackupReportRecord>,
     val locations: List<BackupLocationRecord>,
     val attachments: List<BackupAttachmentRecord>,
     val preferences: BackupPreferencesRecord? = null
 ) {
     companion object {
-        const val CURRENT_FORMAT_VERSION = 3
+        const val CURRENT_FORMAT_VERSION = 4
     }
 }
 
 /**
  * Dependency-free JSON encoder/decoder for portable cross-device ZIP backups (`manifest.json`),
- * supporting v1, v2, and v3 payloads (with metadata, SHA-256 attachment checksums, and display prefs).
+ * supporting v1-v4 payloads (with metadata, SHA-256 attachment checksums, and display prefs).
  */
 object BackupJsonCodec {
 
@@ -97,12 +119,30 @@ object BackupJsonCodec {
                 .append(",\"color\":").append(s.color?.toString() ?: "null")
                 .append('}')
         }
+        append("],\"primarySources\":[")
+        payload.primarySources.forEachIndexed { idx, p ->
+            if (idx > 0) append(',')
+            append("{\"id\":").append(p.id)
+                .append(",\"name\":").append(quote(p.name))
+                .append(",\"color\":").append(p.color?.toString() ?: "null")
+                .append('}')
+        }
+        append("],\"classifications\":[")
+        payload.classifications.forEachIndexed { idx, c ->
+            if (idx > 0) append(',')
+            append("{\"id\":").append(c.id)
+                .append(",\"name\":").append(quote(c.name))
+                .append(",\"color\":").append(c.color?.toString() ?: "null")
+                .append('}')
+        }
         append("],\"reports\":[")
         payload.reports.forEachIndexed { idx, r ->
             if (idx > 0) append(',')
             append("{\"id\":").append(r.id)
-                .append(",\"typeId\":").append(r.typeId)
+                .append(",\"typeId\":").append(r.typeId?.toString() ?: "null")
                 .append(",\"sourceId\":").append(r.sourceId?.toString() ?: "null")
+                .append(",\"primarySourceId\":").append(r.primarySourceId?.toString() ?: "null")
+                .append(",\"classificationId\":").append(r.classificationId?.toString() ?: "null")
                 .append(",\"title\":").append(quote(r.title))
                 .append(",\"description\":").append(quote(r.description))
                 .append(",\"reportDate\":").append(r.reportDate)
@@ -143,6 +183,12 @@ object BackupJsonCodec {
                 .append(",\"insertTimeFormat\":").append(quote(prefs.insertTimeFormat))
                 .append(",\"insertDateFormat\":").append(quote(prefs.insertDateFormat))
                 .append(",\"coordinateExtractionMode\":").append(quote(prefs.coordinateExtractionMode))
+                .append(",\"shareTemplate\":").append(prefs.shareTemplate?.let(::quote) ?: "null")
+                .append(",\"shareLocationTemplate\":").append(prefs.shareLocationTemplate?.let(::quote) ?: "null")
+                .append(",\"shareLocationsSeparator\":").append(prefs.shareLocationsSeparator?.let(::quote) ?: "null")
+                .append(",\"customShareTemplatesJson\":").append(prefs.customShareTemplatesJson?.let(::quote) ?: "null")
+                .append(",\"activeShareTemplateId\":").append(prefs.activeShareTemplateId?.let(::quote) ?: "null")
+                .append(",\"showPostSavePreview\":").append(prefs.showPostSavePreview?.toString() ?: "null")
                 .append('}')
         }
         append('}')
@@ -169,11 +215,27 @@ object BackupJsonCodec {
                 color = (obj["color"] as? Number)?.toLong()
             )
         }
+        val primarySourcesList = asObjectList(root["primarySources"]).map { obj ->
+            BackupPrimarySourceRecord(
+                id = (obj["id"] as Number).toLong(),
+                name = obj["name"] as String,
+                color = (obj["color"] as? Number)?.toLong()
+            )
+        }
+        val classificationsList = asObjectList(root["classifications"]).map { obj ->
+            BackupClassificationRecord(
+                id = (obj["id"] as Number).toLong(),
+                name = obj["name"] as String,
+                color = (obj["color"] as? Number)?.toLong()
+            )
+        }
         val reportsList = asObjectList(root["reports"]).map { obj ->
             BackupReportRecord(
                 id = (obj["id"] as Number).toLong(),
-                typeId = (obj["typeId"] as Number).toLong(),
+                typeId = (obj["typeId"] as? Number)?.toLong(),
                 sourceId = (obj["sourceId"] as? Number)?.toLong(),
+                primarySourceId = (obj["primarySourceId"] as? Number)?.toLong(),
+                classificationId = (obj["classificationId"] as? Number)?.toLong(),
                 title = obj["title"] as? String ?: "",
                 description = obj["description"] as? String ?: "",
                 reportDate = (obj["reportDate"] as Number).toLong(),
@@ -213,7 +275,13 @@ object BackupJsonCodec {
                 untitledDisplayMode = p["untitledDisplayMode"] as? String ?: "HIDE_TITLE",
                 insertTimeFormat = p["insertTimeFormat"] as? String ?: "NUMERIC_24H",
                 insertDateFormat = p["insertDateFormat"] as? String ?: "NUMERIC",
-                coordinateExtractionMode = p["coordinateExtractionMode"] as? String ?: "SUGGEST_CONFIRM"
+                coordinateExtractionMode = p["coordinateExtractionMode"] as? String ?: "SUGGEST_CONFIRM",
+                shareTemplate = p["shareTemplate"] as? String,
+                shareLocationTemplate = p["shareLocationTemplate"] as? String,
+                shareLocationsSeparator = p["shareLocationsSeparator"] as? String,
+                customShareTemplatesJson = p["customShareTemplatesJson"] as? String,
+                activeShareTemplateId = p["activeShareTemplateId"] as? String,
+                showPostSavePreview = p["showPostSavePreview"] as? Boolean
             )
         }
 
@@ -223,6 +291,8 @@ object BackupJsonCodec {
             appVersionName = appVersionName,
             types = typesList,
             sources = sourcesList,
+            primarySources = primarySourcesList,
+            classifications = classificationsList,
             reports = reportsList,
             locations = locationsList,
             attachments = attachmentsList,

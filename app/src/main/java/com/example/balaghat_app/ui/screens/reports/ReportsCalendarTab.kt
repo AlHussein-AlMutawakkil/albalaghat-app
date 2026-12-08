@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -155,7 +158,12 @@ fun ReportsCalendarTab(
                 topStart = BalaghatDimens.BottomSheetCornerRadius,
                 topEnd = BalaghatDimens.BottomSheetCornerRadius
             ),
-            containerColor = BalaghatTheme.colors.card
+            containerColor = BalaghatTheme.colors.card,
+            tonalElevation = 0.dp,
+            scrimColor = Color.Black.copy(alpha = if (BalaghatTheme.colors.isDark) 0.72f else 0.36f),
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(color = BalaghatTheme.colors.divider)
+            }
         ) {
             Column(
                 modifier = Modifier
@@ -330,29 +338,28 @@ private fun ContinuousMonthSection(
                                         )
                                     }
 
-                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Spacer(modifier = Modifier.height(3.dp))
 
                                     if (count > 0) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.Center
+                                        Box(
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                                                .height(18.dp)
+                                                .clip(CircleShape)
+                                                .background(BalaghatTheme.colors.accent)
+                                                .padding(horizontal = 4.dp),
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(5.dp)
-                                                    .clip(CircleShape)
-                                                    .background(BalaghatTheme.colors.accent)
-                                            )
-                                            Spacer(modifier = Modifier.width(3.dp))
                                             Text(
                                                 text = count.toString(),
                                                 fontSize = 10.sp,
                                                 lineHeight = 11.sp,
-                                                color = BalaghatTheme.colors.secondaryText
+                                                fontWeight = FontWeight.Bold,
+                                                color = BalaghatTheme.colors.onAccent
                                             )
                                         }
                                     } else {
-                                        Spacer(modifier = Modifier.height(11.dp))
+                                        Spacer(modifier = Modifier.height(18.dp))
                                     }
                                 }
                             }

@@ -47,8 +47,10 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +79,7 @@ import java.time.YearMonth
 import java.util.Locale
 
 private const val INITIAL_PAGER_INDEX = 1200
+private const val DAY_PAGER_CENTER = 3650
 
 /**
  * Daily Note-inspired list tab:
@@ -111,8 +114,16 @@ fun ReportsListsTab(
         initialPage = INITIAL_PAGER_INDEX,
         pageCount = { INITIAL_PAGER_INDEX * 2 + 1 }
     )
+    val baseDay = remember { LocalDate.now() }
+    val dayPagerState = rememberPagerState(
+        initialPage = (DAY_PAGER_CENTER + java.time.temporal.ChronoUnit.DAYS.between(baseDay, selectedDate).toInt())
+            .coerceIn(0, DAY_PAGER_CENTER * 2),
+        pageCount = { DAY_PAGER_CENTER * 2 + 1 }
+    )
     val filteredListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val latestSelectedDate by rememberUpdatedState(selectedDate)
+    val latestIsFilterMode by rememberUpdatedState(filter.isActive)
 
     val isFilterMode = filter.isActive
 
@@ -124,6 +135,22 @@ fun ReportsListsTab(
         val targetPage = (INITIAL_PAGER_INDEX + targetOffset).coerceIn(0, INITIAL_PAGER_INDEX * 2)
         if (pagerState.currentPage != targetPage) {
             pagerState.scrollToPage(targetPage)
+        }
+        val dayOffset = java.time.temporal.ChronoUnit.DAYS.between(baseDay, selectedDate).toInt()
+        val targetDayPage = (DAY_PAGER_CENTER + dayOffset).coerceIn(0, DAY_PAGER_CENTER * 2)
+        if (dayPagerState.currentPage != targetDayPage) {
+            dayPagerState.scrollToPage(targetDayPage)
+        }
+    }
+
+    LaunchedEffect(dayPagerState) {
+        snapshotFlow { dayPagerState.settledPage }.collect { page ->
+            if (!latestIsFilterMode) {
+                val pageDate = baseDay.plusDays((page - DAY_PAGER_CENTER).toLong())
+                if (pageDate != latestSelectedDate) {
+                    onSelectDate(pageDate)
+                }
+            }
         }
     }
 
@@ -165,8 +192,13 @@ fun ReportsListsTab(
             .animateContentSize()
     ) {
         if (!isFilterMode) {
+            val headerDate = if (dayPagerState.isScrollInProgress) {
+                baseDay.plusDays((dayPagerState.targetPage - DAY_PAGER_CENTER).toLong())
+            } else {
+                selectedDate
+            }
             DateHeaderRow(
-                date = selectedDate,
+                date = headerDate,
                 onClick = { isCalendarExpanded = !isCalendarExpanded }
             )
         }
@@ -346,43 +378,77 @@ fun ReportsListsTab(
                     }
                 }
             }
-        } else if (dayReports.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                OneUiEmptyState(
-                    icon = Icons.Outlined.Description,
-                    message = stringResource(R.string.empty_reports_day)
-                )
-            }
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
-            ) {
-                itemsIndexed(
-                    items = dayReports,
-                    key = { _, item -> item.report.id }
-                ) { index, item ->
-                    val reportId = item.report.id
-                    DailyNoteReportItem(
-                        item = item,
-                        showFullDate = false,
-                        untitledDisplayMode = untitledDisplayMode,
-                        isSelectionMode = isSelectionMode,
-                        isSelected = reportId in selectedReportIds,
-                        onLongClick = { onLongPressReport(reportId) },
-                        onClick = {
-                            if (isSelectionMode) {
-                                onToggleReportSelection(reportId)
-                            } else {
-                                onOpenReport(reportId)
+            HorizontalPager(
+                state = dayPagerState,
+                userScrollEnabled = !isSelectionMode,
+                beyondViewportPageCount = 1,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                val pageDate = baseDay.plusDays((page - DAY_PAGER_CENTER).toLong())
+                val pageHasReports = (dayCounts[pageDate] ?: 0) > 0
+                when {
+                    pageDate != selectedDate && !pageHasReports -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            OneUiEmptyState(
+                                icon = Icons.Outlined.Description,
+                                message = stringResource(R.string.empty_reports_day)
+                            )
+                        }
+                    }
+
+                    pageDate != selectedDate -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(color = BalaghatTheme.colors.accent)
+                        }
+                    }
+
+                    dayReports.isEmpty() -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            OneUiEmptyState(
+                                icon = Icons.Outlined.Description,
+                                message = stringResource(R.string.empty_reports_day)
+                            )
+                        }
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
+                        ) {
+                            itemsIndexed(
+                                items = dayReports,
+                                key = { _, item -> item.report.id }
+                            ) { index, item ->
+                                val reportId = item.report.id
+                                DailyNoteReportItem(
+                                    item = item,
+                                    showFullDate = false,
+                                    untitledDisplayMode = untitledDisplayMode,
+                                    isSelectionMode = isSelectionMode,
+                                    isSelected = reportId in selectedReportIds,
+                                    onLongClick = { onLongPressReport(reportId) },
+                                    onClick = {
+                                        if (isSelectionMode) {
+                                            onToggleReportSelection(reportId)
+                                        } else {
+                                            onOpenReport(reportId)
+                                        }
+                                    }
+                                )
+                                OneUiDivider(inset = 24.dp)
                             }
                         }
-                    )
-                    if (index < dayReports.lastIndex) {
-                        OneUiDivider(inset = 24.dp)
                     }
                 }
             }
@@ -439,13 +505,15 @@ fun DailyNoteReportItem(
         untitledFallback = untitledLabel,
         mode = untitledDisplayMode
     )
-    val datePrefix = if (showFullDate) {
-        "${DateTimeUtils.formatDate(item.report.reportDate)} · "
-    } else {
-        ""
+    val parts = buildList {
+        if (showFullDate) add(DateTimeUtils.formatDate(item.report.reportDate))
+        item.type?.name?.let(::add)
+        item.source?.name?.let(::add)
+        item.primarySource?.name?.let(::add)
+        item.classification?.name?.let(::add)
+        add(DateTimeUtils.formatTime(item.report.reportDate))
     }
-    val sourcePart = item.source?.let { " · ${it.name}" }.orEmpty()
-    val metaText = "$datePrefix${item.type.name}$sourcePart · ${DateTimeUtils.formatTime(item.report.reportDate)}"
+    val metaText = parts.joinToString(" · ")
 
     Row(
         modifier = modifier

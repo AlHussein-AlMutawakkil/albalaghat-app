@@ -1,5 +1,6 @@
 package com.example.balaghat_app.ui.screens.home
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -78,6 +80,7 @@ fun HomeScreen(
 
     var showPeriodMenu by remember { mutableStateOf(false) }
     var showCustomRangeDialog by remember { mutableStateOf(false) }
+    var showAllUnextracted by remember { mutableStateOf(false) }
 
     val locale = remember(uiState.preferences.language) {
         Locale.forLanguageTag(uiState.preferences.language.tag)
@@ -190,28 +193,95 @@ fun HomeScreen(
                     TypePieChartCard(
                         breakdown = uiState.statistics.typeBreakdown,
                         onTypeClick = { typeId ->
-                            val (start, end) = uiState.periodRangeMillis
-                            onOpenReportsWithFilter(
-                                ReportFilter(
-                                    typeId = typeId,
-                                    startDateMillis = start,
-                                    endDateMillis = end
+                            if (typeId != null) {
+                                val (start, end) = uiState.periodRangeMillis
+                                onOpenReportsWithFilter(
+                                    ReportFilter(
+                                        typeIds = setOf(typeId),
+                                        startDateMillis = start,
+                                        endDateMillis = end
+                                    )
                                 )
-                            )
+                            }
                         }
                     )
                 }
 
-                // Breakdown by source
+                // Breakdown by info source (مصدر المعلومة)
                 item {
-                    SourceBreakdownCard(
-                        breakdown = uiState.statistics.sourceBreakdown,
-                        onSourceClick = { sourceId ->
+                    val noSourceLabel = stringResource(R.string.label_no_source)
+                    CategoryBreakdownCard(
+                        title = stringResource(R.string.stat_by_source),
+                        entries = uiState.statistics.sourceBreakdown.map { item ->
+                            BreakdownEntry(
+                                id = item.source?.id,
+                                label = item.source?.name ?: noSourceLabel,
+                                color = item.source?.color,
+                                count = item.count
+                            )
+                        },
+                        onEntryClick = { sourceId ->
                             if (sourceId != null) {
                                 val (start, end) = uiState.periodRangeMillis
                                 onOpenReportsWithFilter(
                                     ReportFilter(
-                                        sourceId = sourceId,
+                                        sourceIds = setOf(sourceId),
+                                        startDateMillis = start,
+                                        endDateMillis = end
+                                    )
+                                )
+                            }
+                        }
+                    )
+                }
+
+                // Breakdown by primary source (المصدر)
+                item {
+                    val noPrimarySourceLabel = stringResource(R.string.label_no_primary_source)
+                    CategoryBreakdownCard(
+                        title = stringResource(R.string.stat_by_primary_source),
+                        entries = uiState.statistics.primarySourceBreakdown.map { item ->
+                            BreakdownEntry(
+                                id = item.primarySource?.id,
+                                label = item.primarySource?.name ?: noPrimarySourceLabel,
+                                color = item.primarySource?.color,
+                                count = item.count
+                            )
+                        },
+                        onEntryClick = { primarySourceId ->
+                            if (primarySourceId != null) {
+                                val (start, end) = uiState.periodRangeMillis
+                                onOpenReportsWithFilter(
+                                    ReportFilter(
+                                        primarySourceIds = setOf(primarySourceId),
+                                        startDateMillis = start,
+                                        endDateMillis = end
+                                    )
+                                )
+                            }
+                        }
+                    )
+                }
+
+                // Breakdown by classification (تصنيف البلاغ)
+                item {
+                    val noClassificationLabel = stringResource(R.string.label_no_classification)
+                    CategoryBreakdownCard(
+                        title = stringResource(R.string.stat_by_classification),
+                        entries = uiState.statistics.classificationBreakdown.map { item ->
+                            BreakdownEntry(
+                                id = item.classification?.id,
+                                label = item.classification?.name ?: noClassificationLabel,
+                                color = item.classification?.color,
+                                count = item.count
+                            )
+                        },
+                        onEntryClick = { classificationId ->
+                            if (classificationId != null) {
+                                val (start, end) = uiState.periodRangeMillis
+                                onOpenReportsWithFilter(
+                                    ReportFilter(
+                                        classificationIds = setOf(classificationId),
                                         startDateMillis = start,
                                         endDateMillis = end
                                     )
@@ -234,6 +304,102 @@ fun HomeScreen(
                             )
                         }
                     )
+                }
+
+                // Discovered but unextracted coordinates
+                item {
+                    val unextractedEntries = uiState.statistics.unextractedCoordinatesReports
+                    val totalUnextracted = uiState.statistics.unextractedCoordinatesCount
+                    OneUiCard(
+                        cornerRadius = BalaghatDimens.CompactCardCornerRadius,
+                        contentPaddingVertical = 10.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.stat_unextracted_coords),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = BalaghatTheme.colors.primaryText
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = BalaghatTheme.colors.tabContainer,
+                                border = if (BalaghatTheme.colors.isDark) {
+                                    BorderStroke(0.8.dp, BalaghatTheme.colors.divider)
+                                } else null
+                            ) {
+                                Text(
+                                    text = totalUnextracted.toString(),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = BalaghatTheme.colors.primaryText,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        if (unextractedEntries.isEmpty()) {
+                            OneUiEmptyState(
+                                icon = Icons.Outlined.MyLocation,
+                                message = stringResource(R.string.stat_unextracted_coords_empty)
+                            )
+                        } else {
+                            val visibleEntries = if (showAllUnextracted) {
+                                unextractedEntries
+                            } else {
+                                unextractedEntries.take(5)
+                            }
+                            visibleEntries.forEachIndexed { index, entry ->
+                                val item = entry.item
+                                val resolvedTitle = item.report.resolveTitle(
+                                    untitledFallback = untitledLabel,
+                                    mode = uiState.preferences.untitledDisplayMode
+                                )
+                                val dateStr = DateTimeUtils.formatDate(item.report.reportDate)
+                                val countLabel = stringResource(
+                                    R.string.stat_unextracted_coords_count,
+                                    entry.unextractedCount
+                                )
+                                OneUiListRow(
+                                    title = resolvedTitle ?: item.report.description.trim().ifBlank { untitledLabel },
+                                    subtitle = if (resolvedTitle != null) item.report.description.ifBlank { null } else null,
+                                    trailingText = "$countLabel · $dateStr",
+                                    leadingIcon = Icons.Outlined.MyLocation,
+                                    onClick = { onOpenReportDetail(item.report.id) }
+                                )
+                                if (index < visibleEntries.lastIndex) {
+                                    OneUiDivider()
+                                }
+                            }
+                            if (unextractedEntries.size > 5) {
+                                OneUiDivider()
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { showAllUnextracted = !showAllUnextracted }
+                                        .padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (showAllUnextracted) {
+                                            stringResource(R.string.stat_show_less)
+                                        } else {
+                                            stringResource(
+                                                R.string.stat_show_all_count,
+                                                unextractedEntries.size
+                                            )
+                                        },
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = BalaghatTheme.colors.accent
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Recent reports list
@@ -260,10 +426,12 @@ fun HomeScreen(
                                     untitledFallback = untitledLabel,
                                     mode = uiState.preferences.untitledDisplayMode
                                 )
+                                val dateStr = DateTimeUtils.formatDate(item.report.reportDate)
+                                val trailing = item.type?.let { "${it.name} · $dateStr" } ?: dateStr
                                 OneUiListRow(
                                     title = resolvedTitle ?: item.report.description.trim().ifBlank { untitledLabel },
                                     subtitle = if (resolvedTitle != null) item.report.description.ifBlank { null } else null,
-                                    trailingText = "${item.type.name} · ${DateTimeUtils.formatDate(item.report.reportDate)}",
+                                    trailingText = trailing,
                                     leadingIcon = Icons.Outlined.Description,
                                     onClick = { onOpenReportDetail(item.report.id) }
                                 )
@@ -346,6 +514,9 @@ private fun PeriodFilterPill(
             } else {
                 BalaghatTheme.colors.card
             },
+            border = if (BalaghatTheme.colors.isDark) {
+                BorderStroke(0.8.dp, BalaghatTheme.colors.divider)
+            } else null,
             modifier = Modifier
                 .clip(CircleShape)
                 .clickable(onClick = onOpen)
@@ -422,6 +593,9 @@ private fun CustomPeriodDialog(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = BalaghatTheme.colors.tabContainer,
+                    border = if (BalaghatTheme.colors.isDark) {
+                        BorderStroke(0.8.dp, BalaghatTheme.colors.divider)
+                    } else null,
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
@@ -444,6 +618,9 @@ private fun CustomPeriodDialog(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = BalaghatTheme.colors.tabContainer,
+                    border = if (BalaghatTheme.colors.isDark) {
+                        BorderStroke(0.8.dp, BalaghatTheme.colors.divider)
+                    } else null,
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(16.dp))

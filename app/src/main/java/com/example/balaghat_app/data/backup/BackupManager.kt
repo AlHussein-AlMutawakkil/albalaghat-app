@@ -6,12 +6,16 @@ import androidx.room.withTransaction
 import com.example.balaghat_app.BuildConfig
 import com.example.balaghat_app.data.local.db.BalaghatDatabase
 import com.example.balaghat_app.data.local.db.dao.AttachmentDao
+import com.example.balaghat_app.data.local.db.dao.ClassificationDao
 import com.example.balaghat_app.data.local.db.dao.LocationDao
+import com.example.balaghat_app.data.local.db.dao.PrimarySourceDao
 import com.example.balaghat_app.data.local.db.dao.ReportDao
 import com.example.balaghat_app.data.local.db.dao.SourceDao
 import com.example.balaghat_app.data.local.db.dao.TypeDao
 import com.example.balaghat_app.data.local.db.entity.AttachmentEntity
+import com.example.balaghat_app.data.local.db.entity.ClassificationEntity
 import com.example.balaghat_app.data.local.db.entity.LocationEntity
+import com.example.balaghat_app.data.local.db.entity.PrimarySourceEntity
 import com.example.balaghat_app.data.local.db.entity.ReportEntity
 import com.example.balaghat_app.data.local.db.entity.ReportSourceEntity
 import com.example.balaghat_app.data.local.db.entity.ReportTypeEntity
@@ -82,6 +86,8 @@ data class BackupPreview(
     val trashedReportsCount: Int,
     val typesCount: Int,
     val sourcesCount: Int,
+    val primarySourcesCount: Int = 0,
+    val classificationsCount: Int = 0,
     val locationsCount: Int,
     val attachmentsCount: Int,
     val totalAttachmentsBytes: Long,
@@ -133,6 +139,8 @@ class BackupManager @Inject constructor(
     private val database: BalaghatDatabase,
     private val typeDao: TypeDao,
     private val sourceDao: SourceDao,
+    private val primarySourceDao: PrimarySourceDao,
+    private val classificationDao: ClassificationDao,
     private val reportDao: ReportDao,
     private val locationDao: LocationDao,
     private val attachmentDao: AttachmentDao,
@@ -144,6 +152,8 @@ class BackupManager @Inject constructor(
     suspend fun computeDatabaseFingerprint(): String = withContext(Dispatchers.IO) {
         val types = typeDao.getAll()
         val sources = sourceDao.getAll()
+        val primarySources = primarySourceDao.getAll()
+        val classifications = classificationDao.getAll()
         val reports = reportDao.observeAllIncludingTrashed().first()
         val prefs = preferencesRepository.preferences.first()
         val digest = MessageDigest.getInstance("SHA-256")
@@ -152,6 +162,10 @@ class BackupManager @Inject constructor(
             types.forEach { append(';').append(it.id).append(':').append(it.name).append(':').append(it.color) }
             append("|s=").append(sources.size)
             sources.forEach { append(';').append(it.id).append(':').append(it.name).append(':').append(it.color) }
+            append("|ps=").append(primarySources.size)
+            primarySources.forEach { append(';').append(it.id).append(':').append(it.name).append(':').append(it.color) }
+            append("|c=").append(classifications.size)
+            classifications.forEach { append(';').append(it.id).append(':').append(it.name).append(':').append(it.color) }
             append("|p=").append(prefs.themeMode.name)
                 .append(':').append(prefs.language.tag)
                 .append(':').append(prefs.weekStartDay.value)
@@ -164,6 +178,8 @@ class BackupManager @Inject constructor(
                 append(';').append(item.report.id)
                     .append(':').append(item.report.typeId)
                     .append(':').append(item.report.sourceId)
+                    .append(':').append(item.report.primarySourceId)
+                    .append(':').append(item.report.classificationId)
                     .append(':').append(item.report.reportDate)
                     .append(':').append(item.report.deletedAt)
                     .append(':').append(item.report.title)
@@ -345,6 +361,8 @@ class BackupManager @Inject constructor(
                 trashedReportsCount = trashedCount,
                 typesCount = payload.types.size,
                 sourcesCount = payload.sources.size,
+                primarySourcesCount = payload.primarySources.size,
+                classificationsCount = payload.classifications.size,
                 locationsCount = payload.locations.size,
                 attachmentsCount = payload.attachments.size,
                 totalAttachmentsBytes = totalAttBytes,
@@ -442,6 +460,8 @@ class BackupManager @Inject constructor(
         val createdAt = System.currentTimeMillis()
         val types = typeDao.getAll()
         val sources = sourceDao.getAll()
+        val primarySources = primarySourceDao.getAll()
+        val classifications = classificationDao.getAll()
         val allReports = reportDao.observeAllIncludingTrashed().first()
         val selectedReports = if (options.includeTrash) {
             allReports
@@ -457,7 +477,15 @@ class BackupManager @Inject constructor(
                 untitledDisplayMode = prefs.untitledDisplayMode.name,
                 insertTimeFormat = prefs.insertTimeFormat.name,
                 insertDateFormat = prefs.insertDateFormat.name,
-                coordinateExtractionMode = prefs.coordinateExtractionMode.name
+                coordinateExtractionMode = prefs.coordinateExtractionMode.name,
+                shareTemplate = prefs.shareTemplate.takeIf { it.isNotBlank() },
+                shareLocationTemplate = prefs.shareLocationTemplate.takeIf { it.isNotBlank() },
+                shareLocationsSeparator = prefs.shareLocationsSeparator,
+                customShareTemplatesJson = prefs.customShareTemplates
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { com.example.balaghat_app.domain.util.ReportTemplateFormatter.encodeTemplatesJson(it) },
+                activeShareTemplateId = prefs.activeShareTemplateId,
+                showPostSavePreview = prefs.showPostSavePreview
             )
         } else {
             null
@@ -495,11 +523,19 @@ class BackupManager @Inject constructor(
             sources = sources.map { s ->
                 BackupSourceRecord(id = s.id, name = s.name, color = s.color)
             },
+            primarySources = primarySources.map { p ->
+                BackupPrimarySourceRecord(id = p.id, name = p.name, color = p.color)
+            },
+            classifications = classifications.map { c ->
+                BackupClassificationRecord(id = c.id, name = c.name, color = c.color)
+            },
             reports = selectedReports.map { r ->
                 BackupReportRecord(
                     id = r.report.id,
                     typeId = r.report.typeId,
                     sourceId = r.report.sourceId,
+                    primarySourceId = r.report.primarySourceId,
+                    classificationId = r.report.classificationId,
                     title = r.report.title,
                     description = r.report.description,
                     reportDate = r.report.reportDate,
@@ -652,8 +688,10 @@ class BackupManager @Inject constructor(
         onProgress: (BackupProgress) -> Unit = {}
     ): Int = withContext(Dispatchers.IO) {
         onProgress(BackupProgress(BackupProgressStep.PREPARING, 0.05f))
-        val usedTypes = reports.map { it.type }.distinctBy { it.id }.sortedBy { it.id }
+        val usedTypes = reports.mapNotNull { it.type }.distinctBy { it.id }.sortedBy { it.id }
         val usedSources = reports.mapNotNull { it.source }.distinctBy { it.id }.sortedBy { it.id }
+        val usedPrimarySources = reports.mapNotNull { it.primarySource }.distinctBy { it.id }.sortedBy { it.id }
+        val usedClassifications = reports.mapNotNull { it.classification }.distinctBy { it.id }.sortedBy { it.id }
         val attachmentFiles = if (options.includeAttachments) {
             reports
                 .flatMap { it.attachments }
@@ -685,11 +723,19 @@ class BackupManager @Inject constructor(
             sources = usedSources.map { s ->
                 BackupSourceRecord(id = s.id, name = s.name, color = s.color)
             },
+            primarySources = usedPrimarySources.map { p ->
+                BackupPrimarySourceRecord(id = p.id, name = p.name, color = p.color)
+            },
+            classifications = usedClassifications.map { c ->
+                BackupClassificationRecord(id = c.id, name = c.name, color = c.color)
+            },
             reports = reports.map { item ->
                 BackupReportRecord(
                     id = item.report.id,
                     typeId = item.report.typeId,
                     sourceId = item.report.sourceId,
+                    primarySourceId = item.report.primarySourceId,
+                    classificationId = item.report.classificationId,
                     title = item.report.title,
                     description = item.report.description,
                     reportDate = item.report.reportDate,
@@ -794,6 +840,8 @@ class BackupManager @Inject constructor(
                         trashedReportsCount = payload.reports.size - activeCount,
                         typesCount = payload.types.size,
                         sourcesCount = payload.sources.size,
+                        primarySourcesCount = payload.primarySources.size,
+                        classificationsCount = payload.classifications.size,
                         locationsCount = payload.locations.size,
                         attachmentsCount = payload.attachments.size,
                         totalAttachmentsBytes = totalAttBytes,
@@ -868,6 +916,8 @@ class BackupManager @Inject constructor(
                     trashedReportsCount = trashedCount,
                     typesCount = payload.types.size,
                     sourcesCount = payload.sources.size,
+                    primarySourcesCount = payload.primarySources.size,
+                    classificationsCount = payload.classifications.size,
                     locationsCount = payload.locations.size,
                     attachmentsCount = payload.attachments.size,
                     totalAttachmentsBytes = totalAttBytes,
@@ -994,20 +1044,17 @@ class BackupManager @Inject constructor(
         stagingDir: File,
         rollbackDir: File
     ): BackupRestoreResult {
-        val typesToRestore = if (payload.types.isEmpty()) {
-            BalaghatDatabase.DEFAULT_TYPE_NAMES.mapIndexed { idx, name ->
-                ReportTypeEntity(id = (idx + 1).toLong(), name = name, color = null)
-            }
-        } else {
-            payload.types.map { ReportTypeEntity(id = it.id, name = it.name, color = it.color) }
+        val typesToRestore = payload.types.map {
+            ReportTypeEntity(id = it.id, name = it.name, color = it.color)
         }
-
-        val sourcesToRestore = if (payload.sources.isEmpty()) {
-            BalaghatDatabase.DEFAULT_SOURCE_NAMES.mapIndexed { idx, name ->
-                ReportSourceEntity(id = (idx + 1).toLong(), name = name, color = null)
-            }
-        } else {
-            payload.sources.map { ReportSourceEntity(id = it.id, name = it.name, color = it.color) }
+        val sourcesToRestore = payload.sources.map {
+            ReportSourceEntity(id = it.id, name = it.name, color = it.color)
+        }
+        val primarySourcesToRestore = payload.primarySources.map {
+            PrimarySourceEntity(id = it.id, name = it.name, color = it.color)
+        }
+        val classificationsToRestore = payload.classifications.map {
+            ClassificationEntity(id = it.id, name = it.name, color = it.color)
         }
 
         val destDir = attachmentStorage.attachmentsDir
@@ -1055,17 +1102,23 @@ class BackupManager @Inject constructor(
                 attachmentDao.deleteAll()
                 locationDao.deleteAll()
                 reportDao.deleteAll()
+                classificationDao.deleteAll()
+                primarySourceDao.deleteAll()
                 sourceDao.deleteAll()
                 typeDao.deleteAll()
 
-                typeDao.insertAll(typesToRestore)
-                sourceDao.insertAll(sourcesToRestore)
+                if (typesToRestore.isNotEmpty()) typeDao.insertAll(typesToRestore)
+                if (sourcesToRestore.isNotEmpty()) sourceDao.insertAll(sourcesToRestore)
+                if (primarySourcesToRestore.isNotEmpty()) primarySourceDao.insertAll(primarySourcesToRestore)
+                if (classificationsToRestore.isNotEmpty()) classificationDao.insertAll(classificationsToRestore)
                 payload.reports.forEach { r ->
                     reportDao.insert(
                         ReportEntity(
                             id = r.id,
                             typeId = r.typeId,
                             sourceId = r.sourceId,
+                            primarySourceId = r.primarySourceId,
+                            classificationId = r.classificationId,
                             title = r.title,
                             description = r.description,
                             reportDate = r.reportDate,
@@ -1120,6 +1173,8 @@ class BackupManager @Inject constructor(
         try {
             val existingTypes = typeDao.getAll()
             val existingSources = sourceDao.getAll()
+            val existingPrimarySources = primarySourceDao.getAll()
+            val existingClassifications = classificationDao.getAll()
             val existingReports = reportDao.observeAllIncludingTrashed().first()
 
             val existingSignatures = existingReports.mapTo(HashSet()) { item ->
@@ -1138,47 +1193,40 @@ class BackupManager @Inject constructor(
             var copiedAttachmentsCount = 0
 
             database.withTransaction {
-                val typeByNormalizedName = existingTypes.associateBy { it.name.trim().lowercase() }.toMutableMap()
+                val typeByKey = existingTypes.associate { it.name.trim().lowercase() to it.id }.toMutableMap()
                 val typeIdMap = mutableMapOf<Long, Long>()
                 for (rec in payload.types) {
                     val key = rec.name.trim().lowercase()
-                    val existing = typeByNormalizedName[key]
-                    if (existing != null) {
-                        typeIdMap[rec.id] = existing.id
-                    } else {
-                        val insertedId = typeDao.insert(
-                            ReportTypeEntity(id = 0L, name = rec.name.trim(), color = rec.color)
-                        )
-                        val entity = ReportTypeEntity(id = insertedId, name = rec.name.trim(), color = rec.color)
-                        typeByNormalizedName[key] = entity
-                        typeIdMap[rec.id] = insertedId
-                    }
+                    typeIdMap[rec.id] = typeByKey[key] ?: typeDao.insert(
+                        ReportTypeEntity(id = 0L, name = rec.name.trim(), color = rec.color)
+                    ).also { typeByKey[key] = it }
                 }
-                val fallbackTypeId = existingTypes.firstOrNull()?.id
-                    ?: typeIdMap.values.firstOrNull()
-                    ?: typeDao.insert(
-                        ReportTypeEntity(
-                            id = 0L,
-                            name = BalaghatDatabase.DEFAULT_TYPE_NAMES.first(),
-                            color = null
-                        )
-                    )
 
-                val sourceByNormalizedName = existingSources.associateBy { it.name.trim().lowercase() }.toMutableMap()
+                val sourceByKey = existingSources.associate { it.name.trim().lowercase() to it.id }.toMutableMap()
                 val sourceIdMap = mutableMapOf<Long, Long>()
                 for (rec in payload.sources) {
                     val key = rec.name.trim().lowercase()
-                    val existing = sourceByNormalizedName[key]
-                    if (existing != null) {
-                        sourceIdMap[rec.id] = existing.id
-                    } else {
-                        val insertedId = sourceDao.insert(
-                            ReportSourceEntity(id = 0L, name = rec.name.trim(), color = rec.color)
-                        )
-                        val entity = ReportSourceEntity(id = insertedId, name = rec.name.trim(), color = rec.color)
-                        sourceByNormalizedName[key] = entity
-                        sourceIdMap[rec.id] = insertedId
-                    }
+                    sourceIdMap[rec.id] = sourceByKey[key] ?: sourceDao.insert(
+                        ReportSourceEntity(id = 0L, name = rec.name.trim(), color = rec.color)
+                    ).also { sourceByKey[key] = it }
+                }
+
+                val primarySourceByKey = existingPrimarySources.associate { it.name.trim().lowercase() to it.id }.toMutableMap()
+                val primarySourceIdMap = mutableMapOf<Long, Long>()
+                for (rec in payload.primarySources) {
+                    val key = rec.name.trim().lowercase()
+                    primarySourceIdMap[rec.id] = primarySourceByKey[key] ?: primarySourceDao.insert(
+                        PrimarySourceEntity(id = 0L, name = rec.name.trim(), color = rec.color)
+                    ).also { primarySourceByKey[key] = it }
+                }
+
+                val classificationByKey = existingClassifications.associate { it.name.trim().lowercase() to it.id }.toMutableMap()
+                val classificationIdMap = mutableMapOf<Long, Long>()
+                for (rec in payload.classifications) {
+                    val key = rec.name.trim().lowercase()
+                    classificationIdMap[rec.id] = classificationByKey[key] ?: classificationDao.insert(
+                        ClassificationEntity(id = 0L, name = rec.name.trim(), color = rec.color)
+                    ).also { classificationByKey[key] = it }
                 }
 
                 for (r in payload.reports) {
@@ -1188,13 +1236,17 @@ class BackupManager @Inject constructor(
                         continue
                     }
 
-                    val mappedTypeId = typeIdMap[r.typeId] ?: fallbackTypeId
+                    val mappedTypeId = r.typeId?.let { typeIdMap[it] }
                     val mappedSourceId = r.sourceId?.let { sourceIdMap[it] }
+                    val mappedPrimarySourceId = r.primarySourceId?.let { primarySourceIdMap[it] }
+                    val mappedClassificationId = r.classificationId?.let { classificationIdMap[it] }
                     val newReportId = reportDao.insert(
                         ReportEntity(
                             id = 0L,
                             typeId = mappedTypeId,
                             sourceId = mappedSourceId,
+                            primarySourceId = mappedPrimarySourceId,
+                            classificationId = mappedClassificationId,
                             title = r.title,
                             description = r.description,
                             reportDate = r.reportDate,
@@ -1282,6 +1334,9 @@ class BackupManager @Inject constructor(
             it.name == record.coordinateExtractionMode
         } ?: AutoCoordinateExtractionMode.SUGGEST_CONFIRM
 
+        val customTemplates = record.customShareTemplatesJson?.let {
+            com.example.balaghat_app.domain.util.ReportTemplateFormatter.decodeTemplatesJson(it)
+        }
         preferencesRepository.applyRestoredPreferences(
             themeMode = theme,
             language = language,
@@ -1289,7 +1344,13 @@ class BackupManager @Inject constructor(
             untitledDisplayMode = untitled,
             insertTimeFormat = timeFmt,
             insertDateFormat = dateFmt,
-            coordinateExtractionMode = extractMode
+            coordinateExtractionMode = extractMode,
+            shareTemplate = record.shareTemplate,
+            shareLocationTemplate = record.shareLocationTemplate,
+            shareLocationsSeparator = record.shareLocationsSeparator,
+            customShareTemplates = customTemplates,
+            activeShareTemplateId = record.activeShareTemplateId,
+            showPostSavePreview = record.showPostSavePreview
         )
     }
 

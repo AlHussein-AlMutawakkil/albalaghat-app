@@ -18,6 +18,9 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,9 +44,12 @@ import com.example.balaghat_app.ui.screens.reports.ReportsScreen
 import com.example.balaghat_app.ui.screens.reports.ReportsViewModel
 import com.example.balaghat_app.ui.screens.settings.AboutScreen
 import com.example.balaghat_app.ui.screens.settings.BackupRestoreScreen
+import com.example.balaghat_app.ui.screens.settings.ClassificationsManagementScreen
 import com.example.balaghat_app.ui.screens.settings.DisplayAndEditorSettingsScreen
 import com.example.balaghat_app.ui.screens.settings.LanguageSelectionScreen
 import com.example.balaghat_app.ui.screens.settings.PermissionsScreen
+import com.example.balaghat_app.ui.screens.settings.PrimarySourcesManagementScreen
+import com.example.balaghat_app.ui.screens.settings.ShareTemplateSettingsScreen
 import com.example.balaghat_app.ui.screens.settings.SettingsScreen
 import com.example.balaghat_app.ui.screens.settings.SourcesManagementScreen
 import com.example.balaghat_app.ui.screens.settings.ThemeSelectionScreen
@@ -62,6 +68,7 @@ fun BalaghatAppRoot(
     val currentRoute = backStackEntry?.destination?.route
     val selectedReportsDate by reportsViewModel.selectedDate.collectAsStateWithLifecycle()
     val isReportsSelectionMode by reportsViewModel.isSelectionMode.collectAsStateWithLifecycle()
+    var detailScopedReportIds by rememberSaveable { mutableStateOf(longArrayOf()) }
 
     val bottomItems = listOf(
         BottomNavItem(
@@ -147,6 +154,7 @@ fun BalaghatAppRoot(
                             }
                         },
                         onOpenReportDetail = { reportId ->
+                            detailScopedReportIds = longArrayOf(reportId)
                             navController.navigate(BalaghatRoutes.reportDetailRoute(reportId))
                         }
                     )
@@ -156,6 +164,7 @@ fun BalaghatAppRoot(
                         viewModel = reportsViewModel,
                         onOpenSettings = { navController.navigate(BalaghatRoutes.SETTINGS) },
                         onOpenReport = { reportId ->
+                            detailScopedReportIds = reportsViewModel.getScopedReportIds(reportId).toLongArray()
                             navController.navigate(BalaghatRoutes.reportDetailRoute(reportId))
                         },
                         onCreateReportForDate = { date ->
@@ -172,12 +181,19 @@ fun BalaghatAppRoot(
                         onBack = { navController.popBackStack() },
                         onOpenTypes = { navController.navigate(BalaghatRoutes.SETTINGS_TYPES) },
                         onOpenSources = { navController.navigate(BalaghatRoutes.SETTINGS_SOURCES) },
+                        onOpenPrimarySources = {
+                            navController.navigate(BalaghatRoutes.SETTINGS_PRIMARY_SOURCES)
+                        },
+                        onOpenClassifications = {
+                            navController.navigate(BalaghatRoutes.SETTINGS_CLASSIFICATIONS)
+                        },
                         onOpenWeekStart = { navController.navigate(BalaghatRoutes.SETTINGS_WEEK_START) },
                         onOpenBackup = { navController.navigate(BalaghatRoutes.SETTINGS_BACKUP) },
                         onOpenTrash = { navController.navigate(BalaghatRoutes.SETTINGS_TRASH) },
                         onOpenTheme = { navController.navigate(BalaghatRoutes.SETTINGS_THEME) },
                         onOpenLanguage = { navController.navigate(BalaghatRoutes.SETTINGS_LANGUAGE) },
                         onOpenDisplayEditor = { navController.navigate(BalaghatRoutes.SETTINGS_DISPLAY_EDITOR) },
+                        onOpenShareTemplate = { navController.navigate(BalaghatRoutes.SETTINGS_SHARE_TEMPLATE) },
                         onOpenPermissions = { navController.navigate(BalaghatRoutes.SETTINGS_PERMISSIONS) },
                         onOpenAppLock = { navController.navigate(BalaghatRoutes.SETTINGS_APP_LOCK) },
                         onOpenAbout = { navController.navigate(BalaghatRoutes.SETTINGS_ABOUT) }
@@ -188,6 +204,12 @@ fun BalaghatAppRoot(
                 }
                 composable(BalaghatRoutes.SETTINGS_SOURCES) {
                     SourcesManagementScreen(onBack = { navController.popBackStack() })
+                }
+                composable(BalaghatRoutes.SETTINGS_PRIMARY_SOURCES) {
+                    PrimarySourcesManagementScreen(onBack = { navController.popBackStack() })
+                }
+                composable(BalaghatRoutes.SETTINGS_CLASSIFICATIONS) {
+                    ClassificationsManagementScreen(onBack = { navController.popBackStack() })
                 }
                 composable(BalaghatRoutes.SETTINGS_WEEK_START) {
                     WeekStartSelectionScreen(onBack = { navController.popBackStack() })
@@ -206,6 +228,9 @@ fun BalaghatAppRoot(
                 }
                 composable(BalaghatRoutes.SETTINGS_DISPLAY_EDITOR) {
                     DisplayAndEditorSettingsScreen(onBack = { navController.popBackStack() })
+                }
+                composable(BalaghatRoutes.SETTINGS_SHARE_TEMPLATE) {
+                    ShareTemplateSettingsScreen(onBack = { navController.popBackStack() })
                 }
                 composable(BalaghatRoutes.SETTINGS_PERMISSIONS) {
                     PermissionsScreen(onBack = { navController.popBackStack() })
@@ -246,6 +271,7 @@ fun BalaghatAppRoot(
                     )
                 ) {
                     ReportDetailScreen(
+                        scopedReportIds = detailScopedReportIds.toList(),
                         onBack = { navController.popBackStack() },
                         onEdit = { reportId ->
                             navController.navigate(BalaghatRoutes.reportEditorRoute(reportId = reportId))

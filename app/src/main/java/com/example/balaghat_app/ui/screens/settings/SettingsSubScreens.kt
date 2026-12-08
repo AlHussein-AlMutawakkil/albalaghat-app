@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -57,6 +58,8 @@ import com.example.balaghat_app.domain.model.AppLanguage
 import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
 import com.example.balaghat_app.domain.model.InsertDateFormat
 import com.example.balaghat_app.domain.model.InsertTimeFormat
+import com.example.balaghat_app.domain.model.ReportClassification
+import com.example.balaghat_app.domain.model.ReportPrimarySource
 import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.model.ThemeMode
@@ -352,281 +355,61 @@ fun DisplayAndEditorSettingsScreen(
     }
 }
 
+private data class LookupUsageItem(
+    val id: Long,
+    val name: String,
+    val color: Long?,
+    val reportCount: Int
+)
+
+private data class LookupManagementLabels(
+    val screenTitle: String,
+    val addTitle: String,
+    val editTitle: String,
+    val nameHint: String,
+    val emptyMessage: String,
+    val deleteTitle: String,
+    val deleteEmptyMessageRes: Int,
+    val reassignMessageRes: Int,
+    val noValueOption: String
+)
+
 @Composable
 fun TypesManagementScreen(
     onBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
-    val typesWithUsage by viewModel.typesWithUsage.collectAsStateWithLifecycle()
-    val view = LocalView.current
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-
-    var editingType by remember { mutableStateOf<ReportType?>(null) }
-    var showAddDialog by remember { mutableStateOf(false) }
-    var deletingType by remember { mutableStateOf<TypeWithUsage?>(null) }
-    var reassignTarget by remember { mutableStateOf<TypeWithUsage?>(null) }
-
-    val lastTypeError = stringResource(R.string.settings_types_last_error)
-
-    Scaffold(
-        containerColor = BalaghatTheme.colors.background,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding())
-        ) {
-            OneUiTopBar(
-                title = stringResource(R.string.settings_types),
-                showBack = true,
-                onBackClick = onBack,
-                actions = {
-                    IconButton(onClick = { showAddDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = stringResource(R.string.settings_types_add),
-                            tint = BalaghatTheme.colors.primaryText
-                        )
-                    }
-                }
-            )
-
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item {
-                    OneUiCard {
-                        typesWithUsage.forEachIndexed { index, entry ->
-                            OneUiListRow(
-                                title = entry.type.name,
-                                subtitle = stringResource(
-                                    R.string.settings_types_reports_count,
-                                    entry.reportCount
-                                ),
-                                showChevron = false,
-                                onClick = { editingType = entry.type },
-                                trailingContent = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (entry.type.color != null) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(12.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(entry.type.color.toInt()))
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                        }
-                                        var menuExpanded by remember { mutableStateOf(false) }
-                                        Box {
-                                            IconButton(onClick = { menuExpanded = true }) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.MoreVert,
-                                                    contentDescription = stringResource(R.string.action_more),
-                                                    tint = BalaghatTheme.colors.secondaryText,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            }
-                                            DropdownMenu(
-                                                expanded = menuExpanded,
-                                                onDismissRequest = { menuExpanded = false },
-                                                containerColor = BalaghatTheme.colors.card,
-                                                shape = RoundedCornerShape(16.dp)
-                                            ) {
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Text(
-                                                            text = stringResource(R.string.action_edit),
-                                                            color = BalaghatTheme.colors.primaryText
-                                                        )
-                                                    },
-                                                    leadingIcon = {
-                                                        Icon(
-                                                            imageVector = Icons.Outlined.Edit,
-                                                            contentDescription = null,
-                                                            tint = BalaghatTheme.colors.primaryText,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                    },
-                                                    onClick = {
-                                                        menuExpanded = false
-                                                        editingType = entry.type
-                                                    }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Text(
-                                                            text = stringResource(R.string.action_delete),
-                                                            color = BalaghatTheme.colors.primaryText
-                                                        )
-                                                    },
-                                                    leadingIcon = {
-                                                        Icon(
-                                                            imageVector = Icons.Outlined.DeleteOutline,
-                                                            contentDescription = null,
-                                                            tint = BalaghatTheme.colors.secondaryText,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                    },
-                                                    onClick = {
-                                                        menuExpanded = false
-                                                        if (typesWithUsage.size <= 1) {
-                                                            scope.launch {
-                                                                snackbarHostState.showSnackbar(lastTypeError)
-                                                            }
-                                                        } else {
-                                                            deletingType = entry
-                                                        }
-                                                    }
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            )
-                            if (index < typesWithUsage.lastIndex) {
-                                OneUiDivider()
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    val entries by viewModel.typesWithUsage.collectAsStateWithLifecycle()
+    val items = remember(entries) {
+        entries.map { LookupUsageItem(it.type.id, it.type.name, it.type.color, it.reportCount) }
     }
+    val typeMap = remember(entries) { entries.associate { it.type.id to it.type } }
 
-    if (showAddDialog) {
-        TypeEditorDialog(
-            title = stringResource(R.string.settings_types_add),
-            placeholder = stringResource(R.string.hint_new_type_name),
-            initialName = "",
-            initialColor = null,
-            onConfirm = { name, color ->
-                showAddDialog = false
-                viewModel.createType(name, color) {
-                    view.performLightConfirmHaptic()
-                }
-            },
-            onDismiss = { showAddDialog = false }
-        )
-    }
-
-    editingType?.let { type ->
-        TypeEditorDialog(
-            title = stringResource(R.string.settings_types_edit),
-            placeholder = stringResource(R.string.hint_new_type_name),
-            initialName = type.name,
-            initialColor = type.color,
-            onConfirm = { name, color ->
-                editingType = null
-                viewModel.updateType(type.copy(name = name, color = color)) {
-                    view.performLightConfirmHaptic()
-                }
-            },
-            onDismiss = { editingType = null }
-        )
-    }
-
-    deletingType?.let { target ->
-        val otherTypes = typesWithUsage.filter { it.type.id != target.type.id }
-        if (target.reportCount == 0) {
-            AlertDialog(
-                onDismissRequest = { deletingType = null },
-                containerColor = BalaghatTheme.colors.card,
-                title = { Text(text = stringResource(R.string.settings_types_delete_title)) },
-                text = {
-                    Text(
-                        text = stringResource(R.string.settings_types_delete_empty, target.type.name)
-                    )
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            deletingType = null
-                            viewModel.attemptDeleteType(
-                                type = target.type,
-                                onDeleted = { view.performDeleteHaptic() },
-                                onInUse = { count -> reassignTarget = target.copy(reportCount = count) }
-                            )
-                        }
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_delete),
-                            color = BalaghatTheme.colors.accent
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { deletingType = null }) {
-                        Text(
-                            text = stringResource(R.string.action_cancel),
-                            color = BalaghatTheme.colors.secondaryText
-                        )
-                    }
-                }
-            )
-        } else {
-            var chosenReplacementId by remember(target, otherTypes) {
-                mutableStateOf(otherTypes.firstOrNull()?.type?.id)
-            }
-            AlertDialog(
-                onDismissRequest = { deletingType = null },
-                containerColor = BalaghatTheme.colors.card,
-                title = { Text(text = stringResource(R.string.settings_types_delete_title)) },
-                text = {
-                    Column {
-                        Text(
-                            text = stringResource(
-                                R.string.settings_types_reassign_message,
-                                target.reportCount
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = BalaghatTheme.colors.secondaryText
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        otherTypes.forEach { option ->
-                            OneUiSelectionRow(
-                                title = option.type.name,
-                                selected = chosenReplacementId == option.type.id,
-                                onClick = { chosenReplacementId = option.type.id }
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        enabled = chosenReplacementId != null,
-                        onClick = {
-                            val replacement = chosenReplacementId ?: return@TextButton
-                            deletingType = null
-                            viewModel.reassignAndDeleteType(target.type.id, replacement) {
-                                view.performDeleteHaptic()
-                            }
-                        }
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_types_reassign_and_delete),
-                            color = BalaghatTheme.colors.accent
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { deletingType = null }) {
-                        Text(
-                            text = stringResource(R.string.action_cancel),
-                            color = BalaghatTheme.colors.secondaryText
-                        )
-                    }
-                }
-            )
-        }
-    }
-
-    reassignTarget?.let { target ->
-        deletingType = target
-        reassignTarget = null
-    }
+    LookupManagementScreen(
+        items = items,
+        labels = LookupManagementLabels(
+            screenTitle = stringResource(R.string.settings_types),
+            addTitle = stringResource(R.string.settings_types_add),
+            editTitle = stringResource(R.string.settings_types_edit),
+            nameHint = stringResource(R.string.hint_new_type_name),
+            emptyMessage = stringResource(R.string.settings_types_empty),
+            deleteTitle = stringResource(R.string.settings_types_delete_title),
+            deleteEmptyMessageRes = R.string.settings_types_delete_empty,
+            reassignMessageRes = R.string.settings_types_reassign_message,
+            noValueOption = stringResource(R.string.label_no_type)
+        ),
+        onBack = onBack,
+        onCreate = viewModel::createType,
+        onUpdate = { id, name, color, onDone ->
+            val current = typeMap[id] ?: return@LookupManagementScreen
+            viewModel.updateType(current.copy(name = name, color = color), onDone)
+        },
+        onAttemptDelete = { id, onDeleted, onInUse ->
+            val current = typeMap[id] ?: return@LookupManagementScreen
+            viewModel.attemptDeleteType(current, onDeleted, onInUse)
+        },
+        onReassignAndDelete = viewModel::reassignAndDeleteType
+    )
 }
 
 @Composable
@@ -634,13 +417,151 @@ fun SourcesManagementScreen(
     onBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
-    val sourcesWithUsage by viewModel.sourcesWithUsage.collectAsStateWithLifecycle()
+    val entries by viewModel.sourcesWithUsage.collectAsStateWithLifecycle()
+    val items = remember(entries) {
+        entries.map {
+            LookupUsageItem(it.source.id, it.source.name, it.source.color, it.reportCount)
+        }
+    }
+    val sourceMap = remember(entries) { entries.associate { it.source.id to it.source } }
+
+    LookupManagementScreen(
+        items = items,
+        labels = LookupManagementLabels(
+            screenTitle = stringResource(R.string.settings_sources),
+            addTitle = stringResource(R.string.settings_sources_add),
+            editTitle = stringResource(R.string.settings_sources_edit),
+            nameHint = stringResource(R.string.hint_new_source_name),
+            emptyMessage = stringResource(R.string.settings_sources_empty),
+            deleteTitle = stringResource(R.string.settings_sources_delete_title),
+            deleteEmptyMessageRes = R.string.settings_sources_delete_empty,
+            reassignMessageRes = R.string.settings_sources_reassign_message,
+            noValueOption = stringResource(R.string.label_no_source)
+        ),
+        onBack = onBack,
+        onCreate = viewModel::createSource,
+        onUpdate = { id, name, color, onDone ->
+            val current = sourceMap[id] ?: return@LookupManagementScreen
+            viewModel.updateSource(current.copy(name = name, color = color), onDone)
+        },
+        onAttemptDelete = { id, onDeleted, onInUse ->
+            val current = sourceMap[id] ?: return@LookupManagementScreen
+            viewModel.attemptDeleteSource(current, onDeleted, onInUse)
+        },
+        onReassignAndDelete = viewModel::reassignAndDeleteSource
+    )
+}
+
+@Composable
+fun PrimarySourcesManagementScreen(
+    onBack: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel()
+) {
+    val entries by viewModel.primarySourcesWithUsage.collectAsStateWithLifecycle()
+    val items = remember(entries) {
+        entries.map {
+            LookupUsageItem(
+                it.primarySource.id,
+                it.primarySource.name,
+                it.primarySource.color,
+                it.reportCount
+            )
+        }
+    }
+    val itemMap = remember(entries) {
+        entries.associate { it.primarySource.id to it.primarySource }
+    }
+
+    LookupManagementScreen(
+        items = items,
+        labels = LookupManagementLabels(
+            screenTitle = stringResource(R.string.settings_primary_sources),
+            addTitle = stringResource(R.string.settings_primary_sources_add),
+            editTitle = stringResource(R.string.settings_primary_sources_edit),
+            nameHint = stringResource(R.string.hint_new_primary_source_name),
+            emptyMessage = stringResource(R.string.settings_primary_sources_empty),
+            deleteTitle = stringResource(R.string.settings_primary_sources_delete_title),
+            deleteEmptyMessageRes = R.string.settings_primary_sources_delete_empty,
+            reassignMessageRes = R.string.settings_primary_sources_reassign_message,
+            noValueOption = stringResource(R.string.label_no_primary_source)
+        ),
+        onBack = onBack,
+        onCreate = viewModel::createPrimarySource,
+        onUpdate = { id, name, color, onDone ->
+            val current = itemMap[id] ?: return@LookupManagementScreen
+            viewModel.updatePrimarySource(current.copy(name = name, color = color), onDone)
+        },
+        onAttemptDelete = { id, onDeleted, onInUse ->
+            val current = itemMap[id] ?: return@LookupManagementScreen
+            viewModel.attemptDeletePrimarySource(current, onDeleted, onInUse)
+        },
+        onReassignAndDelete = viewModel::reassignAndDeletePrimarySource
+    )
+}
+
+@Composable
+fun ClassificationsManagementScreen(
+    onBack: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel()
+) {
+    val entries by viewModel.classificationsWithUsage.collectAsStateWithLifecycle()
+    val items = remember(entries) {
+        entries.map {
+            LookupUsageItem(
+                it.classification.id,
+                it.classification.name,
+                it.classification.color,
+                it.reportCount
+            )
+        }
+    }
+    val itemMap = remember(entries) {
+        entries.associate { it.classification.id to it.classification }
+    }
+
+    LookupManagementScreen(
+        items = items,
+        labels = LookupManagementLabels(
+            screenTitle = stringResource(R.string.settings_classifications),
+            addTitle = stringResource(R.string.settings_classifications_add),
+            editTitle = stringResource(R.string.settings_classifications_edit),
+            nameHint = stringResource(R.string.hint_new_classification_name),
+            emptyMessage = stringResource(R.string.settings_classifications_empty),
+            deleteTitle = stringResource(R.string.settings_classifications_delete_title),
+            deleteEmptyMessageRes = R.string.settings_classifications_delete_empty,
+            reassignMessageRes = R.string.settings_classifications_reassign_message,
+            noValueOption = stringResource(R.string.label_no_classification)
+        ),
+        onBack = onBack,
+        onCreate = viewModel::createClassification,
+        onUpdate = { id, name, color, onDone ->
+            val current = itemMap[id] ?: return@LookupManagementScreen
+            viewModel.updateClassification(current.copy(name = name, color = color), onDone)
+        },
+        onAttemptDelete = { id, onDeleted, onInUse ->
+            val current = itemMap[id] ?: return@LookupManagementScreen
+            viewModel.attemptDeleteClassification(current, onDeleted, onInUse)
+        },
+        onReassignAndDelete = viewModel::reassignAndDeleteClassification
+    )
+}
+
+@Composable
+private fun LookupManagementScreen(
+    items: List<LookupUsageItem>,
+    labels: LookupManagementLabels,
+    onBack: () -> Unit,
+    onCreate: (String, Long?, () -> Unit) -> Unit,
+    onUpdate: (Long, String, Long?, () -> Unit) -> Unit,
+    onAttemptDelete: (Long, () -> Unit, (Int) -> Unit) -> Unit,
+    onReassignAndDelete: (Long, Long?, () -> Unit) -> Unit
+) {
     val view = LocalView.current
 
-    var editingSource by remember { mutableStateOf<ReportSource?>(null) }
+    var editingItem by remember { mutableStateOf<LookupUsageItem?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
-    var deletingSource by remember { mutableStateOf<SourceWithUsage?>(null) }
-    var reassignTarget by remember { mutableStateOf<SourceWithUsage?>(null) }
+    var deletingItem by remember { mutableStateOf<LookupUsageItem?>(null) }
+    var reassignTarget by remember { mutableStateOf<LookupUsageItem?>(null) }
 
     Scaffold(
         containerColor = BalaghatTheme.colors.background
@@ -651,27 +572,27 @@ fun SourcesManagementScreen(
                 .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
             OneUiTopBar(
-                title = stringResource(R.string.settings_sources),
+                title = labels.screenTitle,
                 showBack = true,
                 onBackClick = onBack,
                 actions = {
                     IconButton(onClick = { showAddDialog = true }) {
                         Icon(
                             imageVector = Icons.Outlined.Add,
-                            contentDescription = stringResource(R.string.settings_sources_add),
+                            contentDescription = labels.addTitle,
                             tint = BalaghatTheme.colors.primaryText
                         )
                     }
                 }
             )
 
-            if (sourcesWithUsage.isEmpty()) {
+            if (items.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = stringResource(R.string.settings_sources_empty),
+                        text = labels.emptyMessage,
                         style = MaterialTheme.typography.bodyMedium,
                         color = BalaghatTheme.colors.secondaryText
                     )
@@ -683,23 +604,23 @@ fun SourcesManagementScreen(
                 ) {
                     item {
                         OneUiCard {
-                            sourcesWithUsage.forEachIndexed { index, entry ->
+                            items.forEachIndexed { index, entry ->
                                 OneUiListRow(
-                                    title = entry.source.name,
+                                    title = entry.name,
                                     subtitle = stringResource(
                                         R.string.settings_types_reports_count,
                                         entry.reportCount
                                     ),
                                     showChevron = false,
-                                    onClick = { editingSource = entry.source },
+                                    onClick = { editingItem = entry },
                                     trailingContent = {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (entry.source.color != null) {
+                                            if (entry.color != null) {
                                                 Box(
                                                     modifier = Modifier
                                                         .size(12.dp)
                                                         .clip(CircleShape)
-                                                        .background(Color(entry.source.color.toInt()))
+                                                        .background(Color(entry.color.toInt()))
                                                 )
                                                 Spacer(modifier = Modifier.width(4.dp))
                                             }
@@ -736,7 +657,7 @@ fun SourcesManagementScreen(
                                                         },
                                                         onClick = {
                                                             menuExpanded = false
-                                                            editingSource = entry.source
+                                                            editingItem = entry
                                                         }
                                                     )
                                                     DropdownMenuItem(
@@ -756,7 +677,7 @@ fun SourcesManagementScreen(
                                                         },
                                                         onClick = {
                                                             menuExpanded = false
-                                                            deletingSource = entry
+                                                            deletingItem = entry
                                                         }
                                                     )
                                                 }
@@ -764,7 +685,7 @@ fun SourcesManagementScreen(
                                         }
                                     }
                                 )
-                                if (index < sourcesWithUsage.lastIndex) {
+                                if (index < items.lastIndex) {
                                     OneUiDivider()
                                 }
                             }
@@ -777,13 +698,13 @@ fun SourcesManagementScreen(
 
     if (showAddDialog) {
         TypeEditorDialog(
-            title = stringResource(R.string.settings_sources_add),
-            placeholder = stringResource(R.string.hint_new_source_name),
+            title = labels.addTitle,
+            placeholder = labels.nameHint,
             initialName = "",
             initialColor = null,
             onConfirm = { name, color ->
                 showAddDialog = false
-                viewModel.createSource(name, color) {
+                onCreate(name, color) {
                     view.performLightConfirmHaptic()
                 }
             },
@@ -791,42 +712,48 @@ fun SourcesManagementScreen(
         )
     }
 
-    editingSource?.let { source ->
+    editingItem?.let { item ->
         TypeEditorDialog(
-            title = stringResource(R.string.settings_sources_edit),
-            placeholder = stringResource(R.string.hint_new_source_name),
-            initialName = source.name,
-            initialColor = source.color,
+            title = labels.editTitle,
+            placeholder = labels.nameHint,
+            initialName = item.name,
+            initialColor = item.color,
             onConfirm = { name, color ->
-                editingSource = null
-                viewModel.updateSource(source.copy(name = name, color = color)) {
+                editingItem = null
+                onUpdate(item.id, name, color) {
                     view.performLightConfirmHaptic()
                 }
             },
-            onDismiss = { editingSource = null }
+            onDismiss = { editingItem = null }
         )
     }
 
-    deletingSource?.let { target ->
-        val otherSources = sourcesWithUsage.filter { it.source.id != target.source.id }
+    deletingItem?.let { target ->
+        val otherItems = items.filter { it.id != target.id }
         if (target.reportCount == 0) {
             AlertDialog(
-                onDismissRequest = { deletingSource = null },
+                onDismissRequest = { deletingItem = null },
                 containerColor = BalaghatTheme.colors.card,
-                title = { Text(text = stringResource(R.string.settings_sources_delete_title)) },
+                title = {
+                    Text(
+                        text = labels.deleteTitle,
+                        color = BalaghatTheme.colors.primaryText
+                    )
+                },
                 text = {
                     Text(
-                        text = stringResource(R.string.settings_sources_delete_empty, target.source.name)
+                        text = stringResource(labels.deleteEmptyMessageRes, target.name),
+                        color = BalaghatTheme.colors.secondaryText
                     )
                 },
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            deletingSource = null
-                            viewModel.attemptDeleteSource(
-                                source = target.source,
-                                onDeleted = { view.performDeleteHaptic() },
-                                onInUse = { count -> reassignTarget = target.copy(reportCount = count) }
+                            deletingItem = null
+                            onAttemptDelete(
+                                target.id,
+                                { view.performDeleteHaptic() },
+                                { count -> reassignTarget = target.copy(reportCount = count) }
                             )
                         }
                     ) {
@@ -837,7 +764,7 @@ fun SourcesManagementScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { deletingSource = null }) {
+                    TextButton(onClick = { deletingItem = null }) {
                         Text(
                             text = stringResource(R.string.action_cancel),
                             color = BalaghatTheme.colors.secondaryText
@@ -846,33 +773,35 @@ fun SourcesManagementScreen(
                 }
             )
         } else {
-            var chosenReplacementId by remember(target, otherSources) {
-                mutableStateOf<Long?>(otherSources.firstOrNull()?.source?.id)
+            var chosenReplacementId by remember(target, otherItems) {
+                mutableStateOf<Long?>(otherItems.firstOrNull()?.id)
             }
             AlertDialog(
-                onDismissRequest = { deletingSource = null },
+                onDismissRequest = { deletingItem = null },
                 containerColor = BalaghatTheme.colors.card,
-                title = { Text(text = stringResource(R.string.settings_sources_delete_title)) },
+                title = {
+                    Text(
+                        text = labels.deleteTitle,
+                        color = BalaghatTheme.colors.primaryText
+                    )
+                },
                 text = {
                     Column {
                         Text(
-                            text = stringResource(
-                                R.string.settings_sources_reassign_message,
-                                target.reportCount
-                            ),
+                            text = stringResource(labels.reassignMessageRes, target.reportCount),
                             style = MaterialTheme.typography.bodyMedium,
                             color = BalaghatTheme.colors.secondaryText
                         )
                         Spacer(modifier = Modifier.height(10.dp))
-                        otherSources.forEach { option ->
+                        otherItems.forEach { option ->
                             OneUiSelectionRow(
-                                title = option.source.name,
-                                selected = chosenReplacementId == option.source.id,
-                                onClick = { chosenReplacementId = option.source.id }
+                                title = option.name,
+                                selected = chosenReplacementId == option.id,
+                                onClick = { chosenReplacementId = option.id }
                             )
                         }
                         OneUiSelectionRow(
-                            title = stringResource(R.string.label_no_source),
+                            title = labels.noValueOption,
                             selected = chosenReplacementId == null,
                             onClick = { chosenReplacementId = null }
                         )
@@ -881,8 +810,8 @@ fun SourcesManagementScreen(
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            deletingSource = null
-                            viewModel.reassignAndDeleteSource(target.source.id, chosenReplacementId) {
+                            deletingItem = null
+                            onReassignAndDelete(target.id, chosenReplacementId) {
                                 view.performDeleteHaptic()
                             }
                         }
@@ -894,7 +823,7 @@ fun SourcesManagementScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { deletingSource = null }) {
+                    TextButton(onClick = { deletingItem = null }) {
                         Text(
                             text = stringResource(R.string.action_cancel),
                             color = BalaghatTheme.colors.secondaryText
@@ -906,7 +835,7 @@ fun SourcesManagementScreen(
     }
 
     reassignTarget?.let { target ->
-        deletingSource = target
+        deletingItem = target
         reassignTarget = null
     }
 }
@@ -939,6 +868,15 @@ private fun TypeEditorDialog(
                             color = BalaghatTheme.colors.secondaryText
                         )
                     },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = BalaghatTheme.colors.accent,
+                        unfocusedBorderColor = BalaghatTheme.colors.divider,
+                        focusedContainerColor = BalaghatTheme.colors.tabContainer,
+                        unfocusedContainerColor = BalaghatTheme.colors.tabContainer,
+                        cursorColor = BalaghatTheme.colors.accent,
+                        focusedTextColor = BalaghatTheme.colors.primaryText,
+                        unfocusedTextColor = BalaghatTheme.colors.primaryText
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(14.dp))

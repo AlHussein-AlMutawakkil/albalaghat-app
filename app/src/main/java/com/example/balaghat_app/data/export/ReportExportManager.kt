@@ -66,7 +66,9 @@ class ReportExportManager @Inject constructor(
                 XlsxWriter.ColumnSpec("التاريخ", 14),
                 XlsxWriter.ColumnSpec("الوقت", 10),
                 XlsxWriter.ColumnSpec("النوع", 18),
+                XlsxWriter.ColumnSpec("مصدر المعلومة", 18),
                 XlsxWriter.ColumnSpec("المصدر", 18),
+                XlsxWriter.ColumnSpec("التصنيف", 18),
                 XlsxWriter.ColumnSpec("العنوان", 28),
                 XlsxWriter.ColumnSpec("التفاصيل", 45),
                 XlsxWriter.ColumnSpec("الإحداثيات", 34),
@@ -77,7 +79,9 @@ class ReportExportManager @Inject constructor(
                 XlsxWriter.ColumnSpec("Date", 14),
                 XlsxWriter.ColumnSpec("Time", 10),
                 XlsxWriter.ColumnSpec("Type", 18),
+                XlsxWriter.ColumnSpec("Info Source", 18),
                 XlsxWriter.ColumnSpec("Source", 18),
+                XlsxWriter.ColumnSpec("Classification", 18),
                 XlsxWriter.ColumnSpec("Title", 28),
                 XlsxWriter.ColumnSpec("Description", 45),
                 XlsxWriter.ColumnSpec("Coordinates", 34),
@@ -94,8 +98,10 @@ class ReportExportManager @Inject constructor(
             listOf(
                 DateTimeUtils.formatDate(item.report.reportDate),
                 DateTimeUtils.formatTime(item.report.reportDate),
-                item.type.name,
+                item.type?.name.orEmpty(),
                 item.source?.name.orEmpty(),
+                item.primarySource?.name.orEmpty(),
+                item.classification?.name.orEmpty(),
                 item.report.displayTitle(untitledLabel),
                 item.report.description,
                 locationsText,
@@ -230,19 +236,17 @@ class ReportExportManager @Inject constructor(
                         contentWidth,
                         textDir
                     )
-                    val metaStr = buildString {
-                        append(item.type.name)
-                        item.source?.let { src ->
-                            append(" · ")
-                            append(src.name)
-                        }
-                        append(" · ")
-                        append(DateTimeUtils.formatTime(item.report.reportDate))
+                    val metaParts = buildList {
+                        item.type?.name?.let { add(it) }
+                        item.source?.name?.let { add(it) }
+                        item.primarySource?.name?.let { add(it) }
+                        item.classification?.name?.let { add(it) }
+                        add(DateTimeUtils.formatTime(item.report.reportDate))
                         if (item.attachments.isNotEmpty()) {
-                            append(" · ")
-                            append(if (isArabic) "${item.attachments.size} مرفقات" else "${item.attachments.size} attachments")
+                            add(if (isArabic) "${item.attachments.size} مرفقات" else "${item.attachments.size} attachments")
                         }
                     }
+                    val metaStr = metaParts.joinToString(" · ")
                     val metaLayout = buildLayout(metaStr, metaPaint, contentWidth, textDir)
 
                     val descText = item.report.description.trim()

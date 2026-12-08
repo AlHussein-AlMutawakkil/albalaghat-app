@@ -33,18 +33,25 @@ import com.example.balaghat_app.domain.model.AutoLockTimeout
 import com.example.balaghat_app.domain.model.InsertDateFormat
 import com.example.balaghat_app.domain.model.InsertTimeFormat
 import com.example.balaghat_app.domain.model.LockCredentialType
+import com.example.balaghat_app.domain.model.ReportClassification
+import com.example.balaghat_app.domain.model.ReportPrimarySource
 import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.model.ReportWithDetails
 import com.example.balaghat_app.domain.model.ThemeMode
 import com.example.balaghat_app.domain.model.UntitledDisplayMode
+import com.example.balaghat_app.domain.repository.ClassificationRepository
+import com.example.balaghat_app.domain.repository.DeleteClassificationResult
+import com.example.balaghat_app.domain.repository.DeletePrimarySourceResult
 import com.example.balaghat_app.domain.repository.DeleteSourceResult
 import com.example.balaghat_app.domain.repository.DeleteTypeResult
 import com.example.balaghat_app.domain.repository.PreferencesRepository
+import com.example.balaghat_app.domain.repository.PrimarySourceRepository
 import com.example.balaghat_app.domain.repository.ReportRepository
 import com.example.balaghat_app.domain.repository.SourceRepository
 import com.example.balaghat_app.domain.repository.TypeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -65,11 +72,23 @@ data class SourceWithUsage(
     val reportCount: Int
 )
 
+data class PrimarySourceWithUsage(
+    val primarySource: ReportPrimarySource,
+    val reportCount: Int
+)
+
+data class ClassificationWithUsage(
+    val classification: ReportClassification,
+    val reportCount: Int
+)
+
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     private val typeRepository: TypeRepository,
     private val sourceRepository: SourceRepository,
+    private val primarySourceRepository: PrimarySourceRepository,
+    private val classificationRepository: ClassificationRepository,
     private val reportRepository: ReportRepository,
     private val backupManager: BackupManager,
     private val backupFolderStorage: BackupFolderStorage,
@@ -102,38 +121,49 @@ class SettingsViewModel @Inject constructor(
             initialValue = AppPreferences()
         )
 
-    val typesWithUsage: StateFlow<List<TypeWithUsage>> = combine(
-        typeRepository.observeTypes(),
+    private fun <T, U> observeUsage(
+        itemsFlow: Flow<List<T>>,
+        reportKey: (ReportWithDetails) -> Long?,
+        itemId: (T) -> Long,
+        buildUsage: (T, Int) -> U
+    ): StateFlow<List<U>> = combine(
+        itemsFlow,
         reportRepository.observeAllReports()
-    ) { types, reports ->
-        val countsByType = reports.groupingBy { it.report.typeId }.eachCount()
-        types.map { type ->
-            TypeWithUsage(
-                type = type,
-                reportCount = countsByType[type.id] ?: 0
-            )
-        }
+    ) { items, reports ->
+        val counts = reports.mapNotNull(reportKey).groupingBy { it }.eachCount()
+        items.map { item -> buildUsage(item, counts[itemId(item)] ?: 0) }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = emptyList()
     )
 
-    val sourcesWithUsage: StateFlow<List<SourceWithUsage>> = combine(
-        sourceRepository.observeSources(),
-        reportRepository.observeAllReports()
-    ) { sources, reports ->
-        val countsBySource = reports.mapNotNull { it.report.sourceId }.groupingBy { it }.eachCount()
-        sources.map { source ->
-            SourceWithUsage(
-                source = source,
-                reportCount = countsBySource[source.id] ?: 0
-            )
-        }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = emptyList()
+    val typesWithUsage: StateFlow<List<TypeWithUsage>> = observeUsage(
+        itemsFlow = typeRepository.observeTypes(),
+        reportKey = { it.report.typeId },
+        itemId = { it.id },
+        buildUsage = ::TypeWithUsage
+    )
+
+    val sourcesWithUsage: StateFlow<List<SourceWithUsage>> = observeUsage(
+        itemsFlow = sourceRepository.observeSources(),
+        reportKey = { it.report.sourceId },
+        itemId = { it.id },
+        buildUsage = ::SourceWithUsage
+    )
+
+    val primarySourcesWithUsage: StateFlow<List<PrimarySourceWithUsage>> = observeUsage(
+        itemsFlow = primarySourceRepository.observePrimarySources(),
+        reportKey = { it.report.primarySourceId },
+        itemId = { it.id },
+        buildUsage = ::PrimarySourceWithUsage
+    )
+
+    val classificationsWithUsage: StateFlow<List<ClassificationWithUsage>> = observeUsage(
+        itemsFlow = classificationRepository.observeClassifications(),
+        reportKey = { it.report.classificationId },
+        itemId = { it.id },
+        buildUsage = ::ClassificationWithUsage
     )
 
     val trashedReports: StateFlow<List<ReportWithDetails>> = reportRepository.observeTrashedReports()
@@ -209,6 +239,62 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setShareTemplateConfig(
+        reportTemplate: String,
+        locationTemplate: String,
+        locationsSeparator: String
+    ) {
+        viewModelScope.launch {
+            preferencesRepository.setShareTemplateConfig(
+                reportTemplate = reportTemplate,
+                locationTemplate = locationTemplate,
+                locationsSeparator = locationsSeparator
+            )
+        }
+    }
+
+    fun resetShareTemplateConfig() {
+        viewModelScope.launch {
+            preferencesRepository.resetDefaultTemplates()
+        }
+    }
+
+    fun setLocationTemplateConfig(
+        locationTemplate: String,
+        locationsSeparator: String
+    ) {
+        viewModelScope.launch {
+            preferencesRepository.setLocationTemplateConfig(
+                locationTemplate = locationTemplate,
+                locationsSeparator = locationsSeparator
+            )
+        }
+    }
+
+    fun setActiveShareTemplate(templateId: String) {
+        viewModelScope.launch {
+            preferencesRepository.setActiveShareTemplateId(templateId)
+        }
+    }
+
+    fun saveShareTemplate(template: com.example.balaghat_app.domain.model.SavedShareTemplate) {
+        viewModelScope.launch {
+            preferencesRepository.saveShareTemplate(template)
+        }
+    }
+
+    fun deleteShareTemplate(templateId: String) {
+        viewModelScope.launch {
+            preferencesRepository.deleteShareTemplate(templateId)
+        }
+    }
+
+    fun setShowPostSavePreview(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setShowPostSavePreview(enabled)
+        }
+    }
+
     fun saveCredentialAndMode(
         type: LockCredentialType,
         secret: String,
@@ -262,7 +348,7 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun reassignAndDeleteType(oldTypeId: Long, targetTypeId: Long, onDone: () -> Unit) {
+    fun reassignAndDeleteType(oldTypeId: Long, targetTypeId: Long?, onDone: () -> Unit) {
         viewModelScope.launch {
             typeRepository.reassignAndDeleteType(oldTypeId, targetTypeId)
             onDone()
@@ -303,6 +389,82 @@ class SettingsViewModel @Inject constructor(
     fun reassignAndDeleteSource(oldSourceId: Long, targetSourceId: Long?, onDone: () -> Unit) {
         viewModelScope.launch {
             sourceRepository.reassignAndDeleteSource(oldSourceId, targetSourceId)
+            onDone()
+        }
+    }
+
+    fun createPrimarySource(name: String, color: Long?, onDone: () -> Unit) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch {
+            primarySourceRepository.createPrimarySource(trimmed, color)
+            onDone()
+        }
+    }
+
+    fun updatePrimarySource(item: ReportPrimarySource, onDone: () -> Unit) {
+        val trimmed = item.name.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch {
+            primarySourceRepository.updatePrimarySource(item.copy(name = trimmed))
+            onDone()
+        }
+    }
+
+    fun attemptDeletePrimarySource(
+        item: ReportPrimarySource,
+        onDeleted: () -> Unit,
+        onInUse: (Int) -> Unit
+    ) {
+        viewModelScope.launch {
+            when (val result = primarySourceRepository.deletePrimarySource(item.id)) {
+                DeletePrimarySourceResult.Deleted -> onDeleted()
+                is DeletePrimarySourceResult.InUse -> onInUse(result.reportCount)
+            }
+        }
+    }
+
+    fun reassignAndDeletePrimarySource(oldId: Long, targetId: Long?, onDone: () -> Unit) {
+        viewModelScope.launch {
+            primarySourceRepository.reassignAndDeletePrimarySource(oldId, targetId)
+            onDone()
+        }
+    }
+
+    fun createClassification(name: String, color: Long?, onDone: () -> Unit) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch {
+            classificationRepository.createClassification(trimmed, color)
+            onDone()
+        }
+    }
+
+    fun updateClassification(item: ReportClassification, onDone: () -> Unit) {
+        val trimmed = item.name.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch {
+            classificationRepository.updateClassification(item.copy(name = trimmed))
+            onDone()
+        }
+    }
+
+    fun attemptDeleteClassification(
+        item: ReportClassification,
+        onDeleted: () -> Unit,
+        onInUse: (Int) -> Unit
+    ) {
+        viewModelScope.launch {
+            when (val result = classificationRepository.deleteClassification(item.id)) {
+                DeleteClassificationResult.Deleted -> onDeleted()
+                is DeleteClassificationResult.InUse -> onInUse(result.reportCount)
+            }
+        }
+    }
+
+    fun reassignAndDeleteClassification(oldId: Long, targetId: Long?, onDone: () -> Unit) {
+        viewModelScope.launch {
+            classificationRepository.reassignAndDeleteClassification(oldId, targetId)
             onDone()
         }
     }

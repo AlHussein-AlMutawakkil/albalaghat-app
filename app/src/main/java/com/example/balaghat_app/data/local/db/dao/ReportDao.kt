@@ -27,8 +27,10 @@ interface ReportDao {
         SELECT * FROM reports
         WHERE deletedAt IS NULL
           AND reportDate >= :dayStart AND reportDate <= :dayEnd
-          AND (:typeId IS NULL OR typeId = :typeId)
-          AND (:sourceId IS NULL OR sourceId = :sourceId)
+          AND (:hasTypes = 0 OR typeId IN (:typeIds))
+          AND (:hasSources = 0 OR sourceId IN (:sourceIds))
+          AND (:hasPrimarySources = 0 OR primarySourceId IN (:primarySourceIds))
+          AND (:hasClassifications = 0 OR classificationId IN (:classificationIds))
           AND (:query = '' OR INSTR(LOWER(title), LOWER(:query)) > 0 OR INSTR(LOWER(description), LOWER(:query)) > 0)
           AND (:onlyWithoutLocation = 0 OR id NOT IN (SELECT DISTINCT reportId FROM locations))
         ORDER BY reportDate DESC, id DESC
@@ -37,8 +39,14 @@ interface ReportDao {
     fun observeForDay(
         dayStart: Long,
         dayEnd: Long,
-        typeId: Long?,
-        sourceId: Long?,
+        hasTypes: Boolean,
+        typeIds: List<Long>,
+        hasSources: Boolean,
+        sourceIds: List<Long>,
+        hasPrimarySources: Boolean,
+        primarySourceIds: List<Long>,
+        hasClassifications: Boolean,
+        classificationIds: List<Long>,
         query: String,
         onlyWithoutLocation: Boolean
     ): Flow<List<ReportWithRelations>>
@@ -50,8 +58,10 @@ interface ReportDao {
         WHERE deletedAt IS NULL
           AND (:startMillis IS NULL OR reportDate >= :startMillis)
           AND (:endMillis IS NULL OR reportDate <= :endMillis)
-          AND (:typeId IS NULL OR typeId = :typeId)
-          AND (:sourceId IS NULL OR sourceId = :sourceId)
+          AND (:hasTypes = 0 OR typeId IN (:typeIds))
+          AND (:hasSources = 0 OR sourceId IN (:sourceIds))
+          AND (:hasPrimarySources = 0 OR primarySourceId IN (:primarySourceIds))
+          AND (:hasClassifications = 0 OR classificationId IN (:classificationIds))
           AND (:query = '' OR INSTR(LOWER(title), LOWER(:query)) > 0 OR INSTR(LOWER(description), LOWER(:query)) > 0)
           AND (:onlyWithoutLocation = 0 OR id NOT IN (SELECT DISTINCT reportId FROM locations))
         ORDER BY reportDate DESC, id DESC
@@ -60,8 +70,14 @@ interface ReportDao {
     fun observeFiltered(
         startMillis: Long?,
         endMillis: Long?,
-        typeId: Long?,
-        sourceId: Long?,
+        hasTypes: Boolean,
+        typeIds: List<Long>,
+        hasSources: Boolean,
+        sourceIds: List<Long>,
+        hasPrimarySources: Boolean,
+        primarySourceIds: List<Long>,
+        hasClassifications: Boolean,
+        classificationIds: List<Long>,
         query: String,
         onlyWithoutLocation: Boolean
     ): Flow<List<ReportWithRelations>>
@@ -73,8 +89,10 @@ interface ReportDao {
         WHERE deletedAt IS NULL
           AND (:startMillis IS NULL OR reportDate >= :startMillis)
           AND (:endMillis IS NULL OR reportDate <= :endMillis)
-          AND (:typeId IS NULL OR typeId = :typeId)
-          AND (:sourceId IS NULL OR sourceId = :sourceId)
+          AND (:hasTypes = 0 OR typeId IN (:typeIds))
+          AND (:hasSources = 0 OR sourceId IN (:sourceIds))
+          AND (:hasPrimarySources = 0 OR primarySourceId IN (:primarySourceIds))
+          AND (:hasClassifications = 0 OR classificationId IN (:classificationIds))
           AND (:query = '' OR INSTR(LOWER(title), LOWER(:query)) > 0 OR INSTR(LOWER(description), LOWER(:query)) > 0)
           AND (:onlyWithoutLocation = 0 OR id NOT IN (SELECT DISTINCT reportId FROM locations))
         ORDER BY reportDate DESC, id DESC
@@ -83,8 +101,14 @@ interface ReportDao {
     fun pagingFiltered(
         startMillis: Long?,
         endMillis: Long?,
-        typeId: Long?,
-        sourceId: Long?,
+        hasTypes: Boolean,
+        typeIds: List<Long>,
+        hasSources: Boolean,
+        sourceIds: List<Long>,
+        hasPrimarySources: Boolean,
+        primarySourceIds: List<Long>,
+        hasClassifications: Boolean,
+        classificationIds: List<Long>,
         query: String,
         onlyWithoutLocation: Boolean
     ): PagingSource<Int, ReportWithRelations>
@@ -94,8 +118,10 @@ interface ReportDao {
         SELECT * FROM reports
         WHERE deletedAt IS NULL
           AND reportDate >= :rangeStart AND reportDate <= :rangeEnd
-          AND (:typeId IS NULL OR typeId = :typeId)
-          AND (:sourceId IS NULL OR sourceId = :sourceId)
+          AND (:hasTypes = 0 OR typeId IN (:typeIds))
+          AND (:hasSources = 0 OR sourceId IN (:sourceIds))
+          AND (:hasPrimarySources = 0 OR primarySourceId IN (:primarySourceIds))
+          AND (:hasClassifications = 0 OR classificationId IN (:classificationIds))
           AND (:query = '' OR INSTR(LOWER(title), LOWER(:query)) > 0 OR INSTR(LOWER(description), LOWER(:query)) > 0)
           AND (:onlyWithoutLocation = 0 OR id NOT IN (SELECT DISTINCT reportId FROM locations))
         ORDER BY reportDate ASC
@@ -104,8 +130,14 @@ interface ReportDao {
     fun observeInRange(
         rangeStart: Long,
         rangeEnd: Long,
-        typeId: Long?,
-        sourceId: Long?,
+        hasTypes: Boolean,
+        typeIds: List<Long>,
+        hasSources: Boolean,
+        sourceIds: List<Long>,
+        hasPrimarySources: Boolean,
+        primarySourceIds: List<Long>,
+        hasClassifications: Boolean,
+        classificationIds: List<Long>,
         query: String,
         onlyWithoutLocation: Boolean
     ): Flow<List<ReportEntity>>
@@ -142,10 +174,16 @@ interface ReportDao {
     suspend fun softDeleteByIds(reportIds: List<Long>, deletedAt: Long)
 
     @Query("UPDATE reports SET typeId = :targetTypeId WHERE id IN (:reportIds)")
-    suspend fun updateTypeForIds(reportIds: List<Long>, targetTypeId: Long)
+    suspend fun updateTypeForIds(reportIds: List<Long>, targetTypeId: Long?)
 
     @Query("UPDATE reports SET sourceId = :targetSourceId WHERE id IN (:reportIds)")
     suspend fun updateSourceForIds(reportIds: List<Long>, targetSourceId: Long?)
+
+    @Query("UPDATE reports SET primarySourceId = :targetPrimarySourceId WHERE id IN (:reportIds)")
+    suspend fun updatePrimarySourceForIds(reportIds: List<Long>, targetPrimarySourceId: Long?)
+
+    @Query("UPDATE reports SET classificationId = :targetClassificationId WHERE id IN (:reportIds)")
+    suspend fun updateClassificationForIds(reportIds: List<Long>, targetClassificationId: Long?)
 
     @Query("UPDATE reports SET deletedAt = NULL WHERE id = :reportId")
     suspend fun restoreById(reportId: Long)
@@ -157,10 +195,16 @@ interface ReportDao {
     suspend fun deleteAllTrashed()
 
     @Query("UPDATE reports SET typeId = :targetTypeId WHERE typeId = :oldTypeId")
-    suspend fun reassignType(oldTypeId: Long, targetTypeId: Long)
+    suspend fun reassignType(oldTypeId: Long, targetTypeId: Long?)
 
     @Query("UPDATE reports SET sourceId = :targetSourceId WHERE sourceId = :oldSourceId")
     suspend fun reassignSource(oldSourceId: Long, targetSourceId: Long?)
+
+    @Query("UPDATE reports SET primarySourceId = :targetPrimarySourceId WHERE primarySourceId = :oldPrimarySourceId")
+    suspend fun reassignPrimarySource(oldPrimarySourceId: Long, targetPrimarySourceId: Long?)
+
+    @Query("UPDATE reports SET classificationId = :targetClassificationId WHERE classificationId = :oldClassificationId")
+    suspend fun reassignClassification(oldClassificationId: Long, targetClassificationId: Long?)
 
     @Query("DELETE FROM reports")
     suspend fun deleteAll()

@@ -15,10 +15,14 @@ import com.example.balaghat_app.domain.model.InsertTimeFormat
 import com.example.balaghat_app.domain.model.Report
 import com.example.balaghat_app.domain.model.ReportAttachment
 import com.example.balaghat_app.domain.model.ReportLimits
+import com.example.balaghat_app.domain.model.ReportClassification
 import com.example.balaghat_app.domain.model.ReportLocation
+import com.example.balaghat_app.domain.model.ReportPrimarySource
 import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
+import com.example.balaghat_app.domain.repository.ClassificationRepository
 import com.example.balaghat_app.domain.repository.PreferencesRepository
+import com.example.balaghat_app.domain.repository.PrimarySourceRepository
 import com.example.balaghat_app.domain.repository.ReportRepository
 import com.example.balaghat_app.domain.repository.SourceRepository
 import com.example.balaghat_app.domain.repository.TypeRepository
@@ -47,8 +51,10 @@ data class ReportEditorUiState(
     val reportId: Long = 0L,
     val title: String = "",
     val description: String = "",
-    val selectedTypeId: Long = 0L,
+    val selectedTypeId: Long? = null,
     val selectedSourceId: Long? = null,
+    val selectedPrimarySourceId: Long? = null,
+    val selectedClassificationId: Long? = null,
     val selectedDate: LocalDate = LocalDate.now(),
     val selectedTime: LocalTime = LocalTime.now().withSecond(0).withNano(0),
     val locations: List<ReportLocation> = emptyList(),
@@ -64,6 +70,8 @@ class ReportEditorViewModel @Inject constructor(
     private val reportRepository: ReportRepository,
     private val typeRepository: TypeRepository,
     private val sourceRepository: SourceRepository,
+    private val primarySourceRepository: PrimarySourceRepository,
+    private val classificationRepository: ClassificationRepository,
     private val attachmentStorage: AttachmentStorageManager,
     private val locationHelper: LocationHelper,
     private val preferencesRepository: PreferencesRepository
@@ -89,6 +97,22 @@ class ReportEditorViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
+    val primarySources: StateFlow<List<ReportPrimarySource>> =
+        primarySourceRepository.observePrimarySources()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = emptyList()
+            )
+
+    val classifications: StateFlow<List<ReportClassification>> =
+        classificationRepository.observeClassifications()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = emptyList()
+            )
+
     val preferences: StateFlow<AppPreferences> = preferencesRepository.preferences
         .stateIn(
             scope = viewModelScope,
@@ -102,8 +126,10 @@ class ReportEditorViewModel @Inject constructor(
     private data class Snapshot(
         val title: String,
         val description: String,
-        val typeId: Long,
+        val typeId: Long?,
         val sourceId: Long?,
+        val primarySourceId: Long?,
+        val classificationId: Long?,
         val date: LocalDate,
         val time: LocalTime,
         val locations: List<ReportLocation>,
@@ -116,7 +142,6 @@ class ReportEditorViewModel @Inject constructor(
 
     private fun loadInitialState() {
         viewModelScope.launch {
-            val defaultType = typeRepository.getDefaultType()
             if (argReportId > 0L) {
                 val existing = reportRepository.getReportById(argReportId)
                 if (existing != null) {
@@ -128,6 +153,8 @@ class ReportEditorViewModel @Inject constructor(
                         description = existing.report.description,
                         typeId = existing.report.typeId,
                         sourceId = existing.report.sourceId,
+                        primarySourceId = existing.report.primarySourceId,
+                        classificationId = existing.report.classificationId,
                         date = date,
                         time = time,
                         locations = existing.locations,
@@ -141,6 +168,8 @@ class ReportEditorViewModel @Inject constructor(
                         description = existing.report.description,
                         selectedTypeId = existing.report.typeId,
                         selectedSourceId = existing.report.sourceId,
+                        selectedPrimarySourceId = existing.report.primarySourceId,
+                        selectedClassificationId = existing.report.classificationId,
                         selectedDate = date,
                         selectedTime = time,
                         locations = existing.locations,
@@ -160,8 +189,10 @@ class ReportEditorViewModel @Inject constructor(
             initialSnapshot = Snapshot(
                 title = "",
                 description = "",
-                typeId = defaultType.id,
+                typeId = null,
                 sourceId = null,
+                primarySourceId = null,
+                classificationId = null,
                 date = initialDate,
                 time = initialTime,
                 locations = emptyList(),
@@ -171,8 +202,10 @@ class ReportEditorViewModel @Inject constructor(
                 isLoading = false,
                 isEditMode = false,
                 reportId = 0L,
-                selectedTypeId = defaultType.id,
+                selectedTypeId = null,
                 selectedSourceId = null,
+                selectedPrimarySourceId = null,
+                selectedClassificationId = null,
                 selectedDate = initialDate,
                 selectedTime = initialTime,
                 hasUnsavedChanges = false
@@ -188,12 +221,20 @@ class ReportEditorViewModel @Inject constructor(
         updateStateAndDirty { it.copy(description = value) }
     }
 
-    fun selectType(typeId: Long) {
+    fun selectType(typeId: Long?) {
         updateStateAndDirty { it.copy(selectedTypeId = typeId) }
     }
 
     fun selectSource(sourceId: Long?) {
         updateStateAndDirty { it.copy(selectedSourceId = sourceId) }
+    }
+
+    fun selectPrimarySource(primarySourceId: Long?) {
+        updateStateAndDirty { it.copy(selectedPrimarySourceId = primarySourceId) }
+    }
+
+    fun selectClassification(classificationId: Long?) {
+        updateStateAndDirty { it.copy(selectedClassificationId = classificationId) }
     }
 
     fun updateDate(date: LocalDate) {
@@ -237,6 +278,30 @@ class ReportEditorViewModel @Inject constructor(
         viewModelScope.launch {
             val newId = sourceRepository.createSource(name = trimmed, color = null)
             selectSource(newId)
+        }
+    }
+
+    fun createNewPrimarySourceAndSelect(name: String, onError: () -> Unit) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) {
+            onError()
+            return
+        }
+        viewModelScope.launch {
+            val newId = primarySourceRepository.createPrimarySource(name = trimmed, color = null)
+            selectPrimarySource(newId)
+        }
+    }
+
+    fun createNewClassificationAndSelect(name: String, onError: () -> Unit) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) {
+            onError()
+            return
+        }
+        viewModelScope.launch {
+            val newId = classificationRepository.createClassification(name = trimmed, color = null)
+            selectClassification(newId)
         }
     }
 
@@ -482,18 +547,21 @@ class ReportEditorViewModel @Inject constructor(
         }
     }
 
-    fun saveReport(onSaved: (Long) -> Unit) {
+    fun createContentUri(filePath: String): Uri? {
+        val file = File(filePath)
+        if (!file.exists()) return null
+        return runCatching { attachmentStorage.createFileProviderUri(file) }.getOrNull()
+    }
+
+    fun saveReport(
+        onSaved: (Long, com.example.balaghat_app.domain.model.ReportWithDetails?) -> Unit
+    ) {
         val current = _uiState.value
         val trimmedTitle = current.title.trim()
         if (current.isSaving) return
 
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true) }
-            val reportTypeId = if (current.selectedTypeId > 0L) {
-                current.selectedTypeId
-            } else {
-                typeRepository.getDefaultType().id
-            }
             val timestamp = DateTimeUtils.toEpochMillis(current.selectedDate, current.selectedTime)
             val trimmedDescription = current.description.trimEnd()
             val finalLocations = mergeExtractedLocationsIfAutoAdd(
@@ -503,8 +571,10 @@ class ReportEditorViewModel @Inject constructor(
             val savedId = reportRepository.saveReport(
                 report = Report(
                     id = current.reportId,
-                    typeId = reportTypeId,
+                    typeId = current.selectedTypeId,
                     sourceId = current.selectedSourceId,
+                    primarySourceId = current.selectedPrimarySourceId,
+                    classificationId = current.selectedClassificationId,
                     title = trimmedTitle,
                     description = trimmedDescription,
                     reportDate = timestamp
@@ -513,14 +583,33 @@ class ReportEditorViewModel @Inject constructor(
                 attachments = current.attachments
             )
             newlyAddedPaths.clear()
+            initialSnapshot = Snapshot(
+                title = trimmedTitle,
+                description = trimmedDescription,
+                typeId = current.selectedTypeId,
+                sourceId = current.selectedSourceId,
+                primarySourceId = current.selectedPrimarySourceId,
+                classificationId = current.selectedClassificationId,
+                date = current.selectedDate,
+                time = current.selectedTime,
+                locations = finalLocations,
+                attachments = current.attachments
+            )
+            val previewDetails = if (preferences.value.showPostSavePreview) {
+                reportRepository.getReportById(savedId)
+            } else {
+                null
+            }
             _uiState.update {
                 it.copy(
+                    reportId = savedId,
+                    isEditMode = true,
                     locations = finalLocations,
                     isSaving = false,
                     hasUnsavedChanges = false
                 )
             }
-            onSaved(savedId)
+            onSaved(savedId, previewDetails)
         }
     }
 
@@ -581,6 +670,8 @@ class ReportEditorViewModel @Inject constructor(
                     next.description != snap.description ||
                     next.selectedTypeId != snap.typeId ||
                     next.selectedSourceId != snap.sourceId ||
+                    next.selectedPrimarySourceId != snap.primarySourceId ||
+                    next.selectedClassificationId != snap.classificationId ||
                     next.selectedDate != snap.date ||
                     next.selectedTime != snap.time ||
                     next.locations != snap.locations ||

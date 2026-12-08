@@ -40,32 +40,61 @@ class ReportRepositoryImpl @Inject constructor(
     override suspend fun getReportById(id: Long): ReportWithDetails? =
         reportDao.getById(id)?.toDomain()
 
+    private fun Set<Long>.toSqlArgs(): Pair<Boolean, List<Long>> =
+        if (isEmpty()) false to listOf(-1L) else true to toList()
+
     override fun observeReportsForDay(
         dayStartMillis: Long,
         dayEndMillis: Long,
         filter: ReportFilter
-    ): Flow<List<ReportWithDetails>> =
-        reportDao.observeForDay(
+    ): Flow<List<ReportWithDetails>> {
+        val (hasTypes, typeIds) = filter.typeIds.toSqlArgs()
+        val (hasSources, sourceIds) = filter.sourceIds.toSqlArgs()
+        val (hasPrimarySources, primarySourceIds) = filter.primarySourceIds.toSqlArgs()
+        val (hasClassifications, classificationIds) = filter.classificationIds.toSqlArgs()
+        return reportDao.observeForDay(
             dayStart = dayStartMillis,
             dayEnd = dayEndMillis,
-            typeId = filter.typeId,
-            sourceId = filter.sourceId,
+            hasTypes = hasTypes,
+            typeIds = typeIds,
+            hasSources = hasSources,
+            sourceIds = sourceIds,
+            hasPrimarySources = hasPrimarySources,
+            primarySourceIds = primarySourceIds,
+            hasClassifications = hasClassifications,
+            classificationIds = classificationIds,
             query = filter.query.trim(),
             onlyWithoutLocation = filter.onlyWithoutLocation
         ).map { list -> list.map { it.toDomain() } }
+    }
 
-    override fun observeFilteredReports(filter: ReportFilter): Flow<List<ReportWithDetails>> =
-        reportDao.observeFiltered(
+    override fun observeFilteredReports(filter: ReportFilter): Flow<List<ReportWithDetails>> {
+        val (hasTypes, typeIds) = filter.typeIds.toSqlArgs()
+        val (hasSources, sourceIds) = filter.sourceIds.toSqlArgs()
+        val (hasPrimarySources, primarySourceIds) = filter.primarySourceIds.toSqlArgs()
+        val (hasClassifications, classificationIds) = filter.classificationIds.toSqlArgs()
+        return reportDao.observeFiltered(
             startMillis = filter.startDateMillis,
             endMillis = filter.endDateMillis,
-            typeId = filter.typeId,
-            sourceId = filter.sourceId,
+            hasTypes = hasTypes,
+            typeIds = typeIds,
+            hasSources = hasSources,
+            sourceIds = sourceIds,
+            hasPrimarySources = hasPrimarySources,
+            primarySourceIds = primarySourceIds,
+            hasClassifications = hasClassifications,
+            classificationIds = classificationIds,
             query = filter.query.trim(),
             onlyWithoutLocation = filter.onlyWithoutLocation
         ).map { list -> list.map { it.toDomain() } }
+    }
 
-    override fun observePagedFilteredReports(filter: ReportFilter): Flow<PagingData<ReportWithDetails>> =
-        Pager(
+    override fun observePagedFilteredReports(filter: ReportFilter): Flow<PagingData<ReportWithDetails>> {
+        val (hasTypes, typeIds) = filter.typeIds.toSqlArgs()
+        val (hasSources, sourceIds) = filter.sourceIds.toSqlArgs()
+        val (hasPrimarySources, primarySourceIds) = filter.primarySourceIds.toSqlArgs()
+        val (hasClassifications, classificationIds) = filter.classificationIds.toSqlArgs()
+        return Pager(
             config = PagingConfig(
                 pageSize = 40,
                 initialLoadSize = 120,
@@ -75,23 +104,40 @@ class ReportRepositoryImpl @Inject constructor(
             reportDao.pagingFiltered(
                 startMillis = filter.startDateMillis,
                 endMillis = filter.endDateMillis,
-                typeId = filter.typeId,
-                sourceId = filter.sourceId,
+                hasTypes = hasTypes,
+                typeIds = typeIds,
+                hasSources = hasSources,
+                sourceIds = sourceIds,
+                hasPrimarySources = hasPrimarySources,
+                primarySourceIds = primarySourceIds,
+                hasClassifications = hasClassifications,
+                classificationIds = classificationIds,
                 query = filter.query.trim(),
                 onlyWithoutLocation = filter.onlyWithoutLocation
             )
         }.flow.map { pagingData -> pagingData.map { it.toDomain() } }
+    }
 
     override fun observeReportCountsByDay(
         rangeStartMillis: Long,
         rangeEndMillis: Long,
         filter: ReportFilter
-    ): Flow<Map<Long, Int>> =
-        reportDao.observeInRange(
+    ): Flow<Map<Long, Int>> {
+        val (hasTypes, typeIds) = filter.typeIds.toSqlArgs()
+        val (hasSources, sourceIds) = filter.sourceIds.toSqlArgs()
+        val (hasPrimarySources, primarySourceIds) = filter.primarySourceIds.toSqlArgs()
+        val (hasClassifications, classificationIds) = filter.classificationIds.toSqlArgs()
+        return reportDao.observeInRange(
             rangeStart = rangeStartMillis,
             rangeEnd = rangeEndMillis,
-            typeId = filter.typeId,
-            sourceId = filter.sourceId,
+            hasTypes = hasTypes,
+            typeIds = typeIds,
+            hasSources = hasSources,
+            sourceIds = sourceIds,
+            hasPrimarySources = hasPrimarySources,
+            primarySourceIds = primarySourceIds,
+            hasClassifications = hasClassifications,
+            classificationIds = classificationIds,
             query = filter.query.trim(),
             onlyWithoutLocation = filter.onlyWithoutLocation
         ).map { reports ->
@@ -100,6 +146,7 @@ class ReportRepositoryImpl @Inject constructor(
                 DateTimeUtils.startOfDayMillis(date)
             }.eachCount()
         }
+    }
 
     override fun observeAllReports(): Flow<List<ReportWithDetails>> =
         reportDao.observeAll().map { list -> list.map { it.toDomain() } }
@@ -161,7 +208,7 @@ class ReportRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun updateReportsType(reportIds: List<Long>, targetTypeId: Long) {
+    override suspend fun updateReportsType(reportIds: List<Long>, targetTypeId: Long?) {
         if (reportIds.isEmpty()) return
         database.withTransaction {
             reportIds.distinct().chunked(500).forEach { batch ->
@@ -175,6 +222,24 @@ class ReportRepositoryImpl @Inject constructor(
         database.withTransaction {
             reportIds.distinct().chunked(500).forEach { batch ->
                 reportDao.updateSourceForIds(reportIds = batch, targetSourceId = targetSourceId)
+            }
+        }
+    }
+
+    override suspend fun updateReportsPrimarySource(reportIds: List<Long>, targetPrimarySourceId: Long?) {
+        if (reportIds.isEmpty()) return
+        database.withTransaction {
+            reportIds.distinct().chunked(500).forEach { batch ->
+                reportDao.updatePrimarySourceForIds(reportIds = batch, targetPrimarySourceId = targetPrimarySourceId)
+            }
+        }
+    }
+
+    override suspend fun updateReportsClassification(reportIds: List<Long>, targetClassificationId: Long?) {
+        if (reportIds.isEmpty()) return
+        database.withTransaction {
+            reportIds.distinct().chunked(500).forEach { batch ->
+                reportDao.updateClassificationForIds(reportIds = batch, targetClassificationId = targetClassificationId)
             }
         }
     }

@@ -48,7 +48,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -93,6 +92,7 @@ import com.example.balaghat_app.ui.components.OneUiCard
 import com.example.balaghat_app.ui.components.OneUiDivider
 import com.example.balaghat_app.ui.components.OneUiListRow
 import com.example.balaghat_app.ui.components.OneUiSelectionRow
+import com.example.balaghat_app.ui.components.OneUiSnackbarHost
 import com.example.balaghat_app.ui.components.OneUiSwitch
 import com.example.balaghat_app.ui.components.OneUiTopBar
 import com.example.balaghat_app.ui.components.performDeleteHaptic
@@ -326,7 +326,7 @@ fun BackupRestoreScreen(
 
     Scaffold(
         containerColor = BalaghatTheme.colors.background,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+        snackbarHost = { OneUiSnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -1694,6 +1694,8 @@ private fun BackupPreviewRestoreDialog(
                                 R.string.backup_preview_meta_counts,
                                 preview.typesCount,
                                 preview.sourcesCount,
+                                preview.primarySourcesCount,
+                                preview.classificationsCount,
                                 preview.locationsCount
                             ),
                             style = MaterialTheme.typography.bodySmall,

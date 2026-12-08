@@ -24,7 +24,9 @@ class ExcelImportTest {
             XlsxWriter.ColumnSpec("التاريخ", 14),
             XlsxWriter.ColumnSpec("الوقت", 10),
             XlsxWriter.ColumnSpec("النوع", 18),
+            XlsxWriter.ColumnSpec("مصدر المعلومة", 18),
             XlsxWriter.ColumnSpec("المصدر", 18),
+            XlsxWriter.ColumnSpec("تصنيف البلاغ", 18),
             XlsxWriter.ColumnSpec("العنوان", 28),
             XlsxWriter.ColumnSpec("التفاصيل", 45),
             XlsxWriter.ColumnSpec("الإحداثيات", 34),
@@ -50,6 +52,8 @@ class ExcelImportTest {
                 "14:30",
                 "صيانة",
                 "ميداني",
+                "مكتب العمليات",
+                "عاجل",
                 "بلاغ متعدد المواقع",
                 "وصف تفصيلي للبلاغ",
                 manyCoords,
@@ -58,7 +62,9 @@ class ExcelImportTest {
             listOf(
                 "2026/11/28",
                 "09:15",
-                "عام",
+                "",
+                "",
+                "",
                 "",
                 "",
                 "بلاغ بدون عنوان صريح",
@@ -85,6 +91,8 @@ class ExcelImportTest {
         assertEquals("بلاغ متعدد المواقع", first.title)
         assertEquals("صيانة", first.typeName)
         assertEquals("ميداني", first.sourceName)
+        assertEquals("مكتب العمليات", first.primarySourceName)
+        assertEquals("عاجل", first.classificationName)
         assertEquals(15, first.locations.size)
         assertEquals("نقطة 0", first.locations[0].name)
         assertEquals(CoordinateFormatKind.DD, first.locations[0].formatKind)
@@ -94,6 +102,10 @@ class ExcelImportTest {
         assertEquals(CoordinateFormatKind.UTM, first.locations[2].formatKind)
 
         val second = parsed.rows[1]
+        assertEquals(null, second.typeName)
+        assertEquals(null, second.sourceName)
+        assertEquals(null, second.primarySourceName)
+        assertEquals(null, second.classificationName)
         assertEquals(2, second.locations.size)
         assertEquals("نقطة تجمع", second.locations[0].name)
         assertEquals(CoordinateFormatKind.DMS, second.locations[0].formatKind)

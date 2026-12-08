@@ -163,24 +163,17 @@ fun TrashScreen(
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = item.type.name,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = BalaghatTheme.colors.secondaryText
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "·",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = BalaghatTheme.colors.secondaryText
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
                                         val deletedDate = item.report.deletedAt?.let {
                                             DateTimeUtils.formatDate(it)
                                         } ?: DateTimeUtils.formatDate(item.report.reportDate)
+                                        val deletedLabel = stringResource(R.string.trash_deleted_at, deletedDate)
+                                        val subtitleParts = listOfNotNull(
+                                            item.type?.name,
+                                            deletedLabel
+                                        )
                                         Text(
-                                            text = stringResource(R.string.trash_deleted_at, deletedDate),
-                                            style = MaterialTheme.typography.bodySmall,
+                                            text = subtitleParts.joinToString(" · "),
+                                            style = MaterialTheme.typography.labelMedium,
                                             color = BalaghatTheme.colors.secondaryText
                                         )
                                     }

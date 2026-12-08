@@ -13,11 +13,15 @@ import com.example.balaghat_app.data.export.ExcelImportResult
 import com.example.balaghat_app.data.export.ExportFormat
 import com.example.balaghat_app.data.export.ReportExportManager
 import com.example.balaghat_app.domain.model.AppPreferences
+import com.example.balaghat_app.domain.model.ReportClassification
 import com.example.balaghat_app.domain.model.ReportFilter
+import com.example.balaghat_app.domain.model.ReportPrimarySource
 import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.model.ReportWithDetails
+import com.example.balaghat_app.domain.repository.ClassificationRepository
 import com.example.balaghat_app.domain.repository.PreferencesRepository
+import com.example.balaghat_app.domain.repository.PrimarySourceRepository
 import com.example.balaghat_app.domain.repository.ReportRepository
 import com.example.balaghat_app.domain.repository.SourceRepository
 import com.example.balaghat_app.domain.repository.TypeRepository
@@ -32,6 +36,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -51,6 +56,8 @@ class ReportsViewModel @Inject constructor(
     private val reportRepository: ReportRepository,
     typeRepository: TypeRepository,
     sourceRepository: SourceRepository,
+    primarySourceRepository: PrimarySourceRepository,
+    classificationRepository: ClassificationRepository,
     preferencesRepository: PreferencesRepository,
     private val exportManager: ReportExportManager,
     private val excelImportManager: ExcelImportManager
@@ -93,6 +100,22 @@ class ReportsViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
+    val primarySources: StateFlow<List<ReportPrimarySource>> =
+        primarySourceRepository.observePrimarySources()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = emptyList()
+            )
+
+    val classifications: StateFlow<List<ReportClassification>> =
+        classificationRepository.observeClassifications()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = emptyList()
+            )
+
     val preferences: StateFlow<AppPreferences> = preferencesRepository.preferences
         .stateIn(
             scope = viewModelScope,
@@ -117,6 +140,34 @@ class ReportsViewModel @Inject constructor(
         initialValue = emptyList()
     )
 
+    val filteredReportIds: StateFlow<List<Long>> = _filter
+        .flatMapLatest { activeFilter ->
+            if (!activeFilter.isActive) {
+                flowOf(emptyList())
+            } else {
+                reportRepository.observeFilteredReports(activeFilter)
+                    .map { list -> list.map { it.report.id } }
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = emptyList()
+        )
+
+    fun getScopedReportIds(clickedReportId: Long): List<Long> {
+        val candidateIds = if (_filter.value.isActive) {
+            filteredReportIds.value
+        } else {
+            dayReports.value.map { it.report.id }
+        }
+        return if (clickedReportId in candidateIds) {
+            candidateIds
+        } else {
+            listOf(clickedReportId)
+        }
+    }
+
     val pagedGroupedReports: Flow<PagingData<ReportListEntry>> = _filter
         .flatMapLatest { activeFilter ->
             reportRepository.observePagedFilteredReports(activeFilter)
@@ -127,7 +178,11 @@ class ReportsViewModel @Inject constructor(
                 val beforeItem = before as? ReportListEntry.ReportItem
                 val afterItem = after as? ReportListEntry.ReportItem
                 when {
-                    afterItem == null -> null
+                    afterItem == null -> beforeItem?.let {
+                        ReportListEntry.Divider(
+                            key = "div_${it.details.report.id}_end"
+                        )
+                    }
                     beforeItem == null -> ReportListEntry.DateHeader(
                         DateTimeUtils.toLocalDate(afterItem.details.report.reportDate)
                     )
@@ -212,21 +267,34 @@ class ReportsViewModel @Inject constructor(
         }
     }
 
-    fun changeTypeForSelected(typeId: Long, onDone: (Int) -> Unit = {}) {
-        val ids = _selectedReportIds.value.toList()
-        if (ids.isEmpty()) return
-        viewModelScope.launch {
-            reportRepository.updateReportsType(ids, typeId)
-            _selectedReportIds.value = emptySet()
-            onDone(ids.size)
-        }
+    fun changeTypeForSelected(typeId: Long?, onDone: (Int) -> Unit = {}) {
+        applyBulkUpdate(onDone) { ids -> reportRepository.updateReportsType(ids, typeId) }
     }
 
     fun changeSourceForSelected(sourceId: Long?, onDone: (Int) -> Unit = {}) {
+        applyBulkUpdate(onDone) { ids -> reportRepository.updateReportsSource(ids, sourceId) }
+    }
+
+    fun changePrimarySourceForSelected(primarySourceId: Long?, onDone: (Int) -> Unit = {}) {
+        applyBulkUpdate(onDone) { ids ->
+            reportRepository.updateReportsPrimarySource(ids, primarySourceId)
+        }
+    }
+
+    fun changeClassificationForSelected(classificationId: Long?, onDone: (Int) -> Unit = {}) {
+        applyBulkUpdate(onDone) { ids ->
+            reportRepository.updateReportsClassification(ids, classificationId)
+        }
+    }
+
+    private fun applyBulkUpdate(
+        onDone: (Int) -> Unit,
+        block: suspend (List<Long>) -> Unit
+    ) {
         val ids = _selectedReportIds.value.toList()
         if (ids.isEmpty()) return
         viewModelScope.launch {
-            reportRepository.updateReportsSource(ids, sourceId)
+            block(ids)
             _selectedReportIds.value = emptySet()
             onDone(ids.size)
         }

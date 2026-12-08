@@ -1,5 +1,6 @@
 package com.example.balaghat_app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -252,7 +255,12 @@ fun OneUiDatePickerSheet(
             topStart = BalaghatDimens.BottomSheetCornerRadius,
             topEnd = BalaghatDimens.BottomSheetCornerRadius
         ),
-        containerColor = BalaghatTheme.colors.card
+        containerColor = BalaghatTheme.colors.card,
+        tonalElevation = 0.dp,
+        scrimColor = Color.Black.copy(alpha = if (BalaghatTheme.colors.isDark) 0.72f else 0.36f),
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = BalaghatTheme.colors.divider)
+        }
     ) {
         Column(
             modifier = Modifier
@@ -519,6 +527,9 @@ private fun PickerFormatChip(
     Surface(
         shape = CircleShape,
         color = if (selected) BalaghatTheme.colors.accent else BalaghatTheme.colors.tabContainer,
+        border = if (!selected && BalaghatTheme.colors.isDark) {
+            BorderStroke(0.8.dp, BalaghatTheme.colors.divider)
+        } else null,
         modifier = Modifier
             .clip(CircleShape)
             .clickable(onClick = onClick)

@@ -1,10 +1,12 @@
 package com.example.balaghat_app
 
 import com.example.balaghat_app.data.backup.BackupAttachmentRecord
+import com.example.balaghat_app.data.backup.BackupClassificationRecord
 import com.example.balaghat_app.data.backup.BackupJsonCodec
 import com.example.balaghat_app.data.backup.BackupLocationRecord
 import com.example.balaghat_app.data.backup.BackupPayload
 import com.example.balaghat_app.data.backup.BackupPreferencesRecord
+import com.example.balaghat_app.data.backup.BackupPrimarySourceRecord
 import com.example.balaghat_app.data.backup.BackupReportRecord
 import com.example.balaghat_app.data.backup.BackupSourceRecord
 import com.example.balaghat_app.data.backup.BackupTypeRecord
@@ -55,7 +57,11 @@ class BackupJsonCodecTest {
                 untitledDisplayMode = "SHOW_FALLBACK_LABEL",
                 insertTimeFormat = "NUMERIC_12H",
                 insertDateFormat = "TEXTUAL_FULL",
-                coordinateExtractionMode = "AUTO_ADD"
+                coordinateExtractionMode = "AUTO_ADD",
+                shareTemplate = "{العنوان}\n{المواقع}",
+                shareLocationTemplate = "{الإحداثيات}",
+                shareLocationsSeparator = " | ",
+                showPostSavePreview = true
             )
         )
 
@@ -89,5 +95,48 @@ class BackupJsonCodecTest {
         assertEquals(1795816000000L, decoded.createdAt)
         assertEquals("1.0.0", decoded.appVersionName)
         assertEquals("AUTO_ADD", decoded.preferences?.coordinateExtractionMode)
+        assertEquals("{العنوان}\n{المواقع}", decoded.preferences?.shareTemplate)
+        assertEquals("{الإحداثيات}", decoded.preferences?.shareLocationTemplate)
+        assertEquals(" | ", decoded.preferences?.shareLocationsSeparator)
+        assertEquals(true, decoded.preferences?.showPostSavePreview)
+    }
+
+    @Test
+    fun encodeAndDecode_v4SupportsOptionalTypePrimarySourceAndClassification() {
+        val original = BackupPayload(
+            version = BackupPayload.CURRENT_FORMAT_VERSION,
+            createdAt = 1795817000000L,
+            appVersionName = "1.1.0",
+            types = emptyList(),
+            sources = listOf(BackupSourceRecord(1L, "مصدر المعلومة أ", null)),
+            primarySources = listOf(BackupPrimarySourceRecord(5L, "غرفة العمليات", 0xFF0055AA)),
+            classifications = listOf(BackupClassificationRecord(7L, "طارئ", null)),
+            reports = listOf(
+                BackupReportRecord(
+                    id = 20L,
+                    typeId = null,
+                    sourceId = 1L,
+                    primarySourceId = 5L,
+                    classificationId = 7L,
+                    title = "",
+                    description = "بلاغ بدون نوع",
+                    reportDate = 1795817000000L
+                )
+            ),
+            locations = emptyList(),
+            attachments = emptyList(),
+            preferences = null
+        )
+
+        val decoded = BackupJsonCodec.decode(BackupJsonCodec.encode(original))
+        assertEquals(BackupPayload.CURRENT_FORMAT_VERSION, decoded.version)
+        assertEquals(1, decoded.primarySources.size)
+        assertEquals("غرفة العمليات", decoded.primarySources.first().name)
+        assertEquals(1, decoded.classifications.size)
+        assertEquals("طارئ", decoded.classifications.first().name)
+        assertNull(decoded.reports.first().typeId)
+        assertEquals(1L, decoded.reports.first().sourceId)
+        assertEquals(5L, decoded.reports.first().primarySourceId)
+        assertEquals(7L, decoded.reports.first().classificationId)
     }
 }

@@ -285,12 +285,19 @@ fun ExcelImportPreviewDialog(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = BalaghatTheme.colors.secondaryText
                             )
-                            if (livePreview.newTypesCount > 0 || livePreview.newSourcesCount > 0) {
+                            if (
+                                livePreview.newTypesCount > 0 ||
+                                livePreview.newSourcesCount > 0 ||
+                                livePreview.newPrimarySourcesCount > 0 ||
+                                livePreview.newClassificationsCount > 0
+                            ) {
                                 Text(
                                     text = stringResource(
                                         R.string.import_excel_new_meta,
                                         livePreview.newTypesCount,
-                                        livePreview.newSourcesCount
+                                        livePreview.newSourcesCount,
+                                        livePreview.newPrimarySourcesCount,
+                                        livePreview.newClassificationsCount
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = BalaghatTheme.colors.accent
@@ -538,6 +545,8 @@ private fun columnRoleLabel(role: ExcelColumnRole): String = when (role) {
     ExcelColumnRole.APPEND_DESCRIPTION -> stringResource(R.string.import_excel_role_append_description)
     ExcelColumnRole.TYPE -> stringResource(R.string.import_excel_role_type)
     ExcelColumnRole.SOURCE -> stringResource(R.string.import_excel_role_source)
+    ExcelColumnRole.PRIMARY_SOURCE -> stringResource(R.string.import_excel_role_primary_source)
+    ExcelColumnRole.CLASSIFICATION -> stringResource(R.string.import_excel_role_classification)
     ExcelColumnRole.DATE -> stringResource(R.string.import_excel_role_date)
     ExcelColumnRole.TIME -> stringResource(R.string.import_excel_role_time)
     ExcelColumnRole.COORDINATES -> stringResource(R.string.import_excel_role_coordinates)

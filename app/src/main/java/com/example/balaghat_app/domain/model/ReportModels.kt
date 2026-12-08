@@ -25,6 +25,18 @@ data class ReportSource(
     val color: Long? = null
 )
 
+data class ReportPrimarySource(
+    val id: Long = 0L,
+    val name: String,
+    val color: Long? = null
+)
+
+data class ReportClassification(
+    val id: Long = 0L,
+    val name: String,
+    val color: Long? = null
+)
+
 data class ReportLocation(
     val id: Long = 0L,
     val reportId: Long = 0L,
@@ -54,8 +66,10 @@ data class ReportAttachment(
 
 data class Report(
     val id: Long = 0L,
-    val typeId: Long,
+    val typeId: Long? = null,
     val sourceId: Long? = null,
+    val primarySourceId: Long? = null,
+    val classificationId: Long? = null,
     val title: String,
     val description: String,
     val reportDate: Long,
@@ -87,16 +101,20 @@ data class Report(
 
 data class ReportWithDetails(
     val report: Report,
-    val type: ReportType,
+    val type: ReportType? = null,
     val source: ReportSource? = null,
+    val primarySource: ReportPrimarySource? = null,
+    val classification: ReportClassification? = null,
     val locations: List<ReportLocation>,
     val attachments: List<ReportAttachment>
 )
 
 data class ReportFilter(
     val query: String = "",
-    val typeId: Long? = null,
-    val sourceId: Long? = null,
+    val typeIds: Set<Long> = emptySet(),
+    val sourceIds: Set<Long> = emptySet(),
+    val primarySourceIds: Set<Long> = emptySet(),
+    val classificationIds: Set<Long> = emptySet(),
     val startDateMillis: Long? = null,
     val endDateMillis: Long? = null,
     val onlyWithoutLocation: Boolean = false,
@@ -104,8 +122,10 @@ data class ReportFilter(
 ) {
     val isActive: Boolean
         get() = query.isNotBlank() ||
-            typeId != null ||
-            sourceId != null ||
+            typeIds.isNotEmpty() ||
+            sourceIds.isNotEmpty() ||
+            primarySourceIds.isNotEmpty() ||
+            classificationIds.isNotEmpty() ||
             startDateMillis != null ||
             endDateMillis != null ||
             onlyWithoutLocation ||
@@ -236,6 +256,15 @@ enum class AutoBackupStatus {
     NO_PERMISSION
 }
 
+const val DEFAULT_SHARE_TEMPLATE_ID = "default"
+
+data class SavedShareTemplate(
+    val id: String,
+    val name: String,
+    val bodyTemplate: String,
+    val isDefault: Boolean = false
+)
+
 data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val language: AppLanguage = AppLanguage.ARABIC,
@@ -244,6 +273,12 @@ data class AppPreferences(
     val insertTimeFormat: InsertTimeFormat = InsertTimeFormat.NUMERIC_24H,
     val insertDateFormat: InsertDateFormat = InsertDateFormat.NUMERIC,
     val coordinateExtractionMode: AutoCoordinateExtractionMode = AutoCoordinateExtractionMode.SUGGEST_CONFIRM,
+    val shareTemplate: String = "",
+    val shareLocationTemplate: String = "",
+    val shareLocationsSeparator: String = "\n",
+    val customShareTemplates: List<SavedShareTemplate> = emptyList(),
+    val activeShareTemplateId: String = DEFAULT_SHARE_TEMPLATE_ID,
+    val showPostSavePreview: Boolean = false,
     val lastBackupTimestampMillis: Long = 0L,
     val lastBackupReportCount: Int = 0,
     val lastBackupSizeBytes: Long = 0L,
@@ -268,12 +303,22 @@ enum class StatsPeriod {
 }
 
 data class TypeCount(
-    val type: ReportType,
+    val type: ReportType?,
     val count: Int
 )
 
 data class SourceCount(
     val source: ReportSource?,
+    val count: Int
+)
+
+data class PrimarySourceCount(
+    val primarySource: ReportPrimarySource?,
+    val count: Int
+)
+
+data class ClassificationCount(
+    val classification: ReportClassification?,
     val count: Int
 )
 
@@ -284,12 +329,21 @@ data class PeriodBarPoint(
     val endMillis: Long
 )
 
+data class UnextractedCoordinatesReportItem(
+    val item: ReportWithDetails,
+    val unextractedCount: Int
+)
+
 data class StatisticsData(
     val totalReports: Int,
     val monthReports: Int,
     val reportsWithoutLocation: Int,
     val typeBreakdown: List<TypeCount>,
     val sourceBreakdown: List<SourceCount> = emptyList(),
+    val primarySourceBreakdown: List<PrimarySourceCount> = emptyList(),
+    val classificationBreakdown: List<ClassificationCount> = emptyList(),
     val trendPoints: List<PeriodBarPoint>,
-    val recentReports: List<ReportWithDetails>
+    val recentReports: List<ReportWithDetails>,
+    val unextractedCoordinatesCount: Int = 0,
+    val unextractedCoordinatesReports: List<UnextractedCoordinatesReportItem> = emptyList()
 )

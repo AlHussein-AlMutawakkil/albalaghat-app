@@ -47,21 +47,21 @@ val LightBalaghatColors = BalaghatColors(
 
 val DarkBalaghatColors = BalaghatColors(
     background = Color(0xFF000000),
-    card = Color(0xFF1E1E1E),
+    card = Color(0xFF1A1A1A),
     primaryText = Color(0xFFFFFFFF),
-    secondaryText = Color(0xFF8A8A8A),
-    divider = Color(0xFF2C2C2C),
+    secondaryText = Color(0xFF9A9A9A),
+    divider = Color(0xFF2E2E2E),
     accent = Color(0xFFFFFFFF),
     onAccent = Color(0xFF1A1A1A),
-    tabContainer = Color(0xFF1E1E1E),
-    selectedTabSurface = Color(0xFF323232),
+    tabContainer = Color(0xFF282828),
+    selectedTabSurface = Color(0xFF3A3A3A),
     switchCheckedTrack = Color(0xFFFFFFFF),
     switchCheckedThumb = Color(0xFF1A1A1A),
     switchUncheckedTrack = Color(0xFF3C3C3C),
     switchUncheckedThumb = Color(0xFFFFFFFF),
     selectionCircleFill = Color(0xFFFFFFFF),
     selectionCheckTint = Color(0xFF1A1A1A),
-    decorativeNavy = Color(0xFF08264B),
+    decorativeNavy = Color(0xFF2A2A2A),
     isDark = true
 )
 

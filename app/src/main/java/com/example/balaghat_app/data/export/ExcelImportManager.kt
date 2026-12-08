@@ -4,11 +4,15 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.example.balaghat_app.data.local.db.BalaghatDatabase
+import com.example.balaghat_app.data.local.db.dao.ClassificationDao
 import com.example.balaghat_app.data.local.db.dao.LocationDao
+import com.example.balaghat_app.data.local.db.dao.PrimarySourceDao
 import com.example.balaghat_app.data.local.db.dao.ReportDao
 import com.example.balaghat_app.data.local.db.dao.SourceDao
 import com.example.balaghat_app.data.local.db.dao.TypeDao
+import com.example.balaghat_app.data.local.db.entity.ClassificationEntity
 import com.example.balaghat_app.data.local.db.entity.LocationEntity
+import com.example.balaghat_app.data.local.db.entity.PrimarySourceEntity
 import com.example.balaghat_app.data.local.db.entity.ReportEntity
 import com.example.balaghat_app.data.local.db.entity.ReportSourceEntity
 import com.example.balaghat_app.data.local.db.entity.ReportTypeEntity
@@ -35,6 +39,8 @@ enum class ExcelColumnRole {
     APPEND_DESCRIPTION,
     TYPE,
     SOURCE,
+    PRIMARY_SOURCE,
+    CLASSIFICATION,
     DATE,
     TIME,
     COORDINATES,
@@ -57,7 +63,9 @@ data class ExcelImportContext(
     val sheets: List<XlsxSheetData>,
     val existingSignatures: Set<Triple<String, String, Long>>,
     val existingTypeKeys: Set<String>,
-    val existingSourceKeys: Set<String>
+    val existingSourceKeys: Set<String>,
+    val existingPrimarySourceKeys: Set<String> = emptySet(),
+    val existingClassificationKeys: Set<String> = emptySet()
 )
 
 data class ParsedExcelReportRow(
@@ -65,6 +73,8 @@ data class ParsedExcelReportRow(
     val description: String,
     val typeName: String?,
     val sourceName: String?,
+    val primarySourceName: String? = null,
+    val classificationName: String? = null,
     val reportDateMillis: Long,
     val locations: List<ReportLocation>
 )
@@ -82,6 +92,8 @@ data class ExcelImportPreview(
     val locationsCount: Int,
     val newTypesCount: Int,
     val newSourcesCount: Int,
+    val newPrimarySourcesCount: Int = 0,
+    val newClassificationsCount: Int = 0,
     val skippedRowsCount: Int,
     val initialConfig: ExcelImportConfig,
     val hasAnyWorkbookData: Boolean,
@@ -97,7 +109,9 @@ data class ExcelImportResult(
     val skippedDuplicatesCount: Int,
     val importedLocationsCount: Int,
     val createdTypesCount: Int,
-    val createdSourcesCount: Int
+    val createdSourcesCount: Int,
+    val createdPrimarySourcesCount: Int = 0,
+    val createdClassificationsCount: Int = 0
 )
 
 @Singleton
@@ -107,6 +121,8 @@ class ExcelImportManager @Inject constructor(
     private val reportDao: ReportDao,
     private val typeDao: TypeDao,
     private val sourceDao: SourceDao,
+    private val primarySourceDao: PrimarySourceDao,
+    private val classificationDao: ClassificationDao,
     private val locationDao: LocationDao
 ) {
 
@@ -128,6 +144,8 @@ class ExcelImportManager @Inject constructor(
         }
         val existingTypeKeys = typeDao.getAll().mapTo(HashSet()) { it.name.trim().lowercase() }
         val existingSourceKeys = sourceDao.getAll().mapTo(HashSet()) { it.name.trim().lowercase() }
+        val existingPrimarySourceKeys = primarySourceDao.getAll().mapTo(HashSet()) { it.name.trim().lowercase() }
+        val existingClassificationKeys = classificationDao.getAll().mapTo(HashSet()) { it.name.trim().lowercase() }
 
         val initialSheetIndex = sheets.indexOfFirst { sheet ->
             sheet.rows.any { row -> row.any { it.isNotBlank() } }
@@ -138,7 +156,9 @@ class ExcelImportManager @Inject constructor(
             sheets = sheets,
             existingSignatures = existingSignatures,
             existingTypeKeys = existingTypeKeys,
-            existingSourceKeys = existingSourceKeys
+            existingSourceKeys = existingSourceKeys,
+            existingPrimarySourceKeys = existingPrimarySourceKeys,
+            existingClassificationKeys = existingClassificationKeys
         )
         val initialConfig = ExcelRowParser.suggestInitialConfig(
             sheet = sheets[initialSheetIndex],
@@ -158,6 +178,8 @@ class ExcelImportManager @Inject constructor(
 
         val existingTypes = typeDao.getAll()
         val existingSources = sourceDao.getAll()
+        val existingPrimarySources = primarySourceDao.getAll()
+        val existingClassifications = classificationDao.getAll()
         val existingReports = reportDao.observeAllIncludingTrashed().first()
         val existingSignatures = existingReports.mapTo(HashSet()) { item ->
             Triple(
@@ -172,22 +194,14 @@ class ExcelImportManager @Inject constructor(
         var importedLocationsCount = 0
         var createdTypesCount = 0
         var createdSourcesCount = 0
+        var createdPrimarySourcesCount = 0
+        var createdClassificationsCount = 0
 
         database.withTransaction {
-            val typeByKey = existingTypes.associateBy { it.name.trim().lowercase() }.toMutableMap()
-            val fallbackTypeId = existingTypes.firstOrNull()?.id
-                ?: typeDao.insert(
-                    ReportTypeEntity(
-                        id = 0L,
-                        name = BalaghatDatabase.DEFAULT_TYPE_NAMES.first(),
-                        color = null
-                    )
-                ).also { newId ->
-                    val name = BalaghatDatabase.DEFAULT_TYPE_NAMES.first()
-                    typeByKey[name.trim().lowercase()] = ReportTypeEntity(id = newId, name = name, color = null)
-                }
-
-            val sourceByKey = existingSources.associateBy { it.name.trim().lowercase() }.toMutableMap()
+            val typeIdByKey = existingTypes.associate { it.name.trim().lowercase() to it.id }.toMutableMap()
+            val sourceIdByKey = existingSources.associate { it.name.trim().lowercase() to it.id }.toMutableMap()
+            val primarySourceIdByKey = existingPrimarySources.associate { it.name.trim().lowercase() to it.id }.toMutableMap()
+            val classificationIdByKey = existingClassifications.associate { it.name.trim().lowercase() to it.id }.toMutableMap()
 
             for (row in rows) {
                 val sig = Triple(row.title.trim(), row.description.trim(), row.reportDateMillis)
@@ -196,23 +210,35 @@ class ExcelImportManager @Inject constructor(
                     continue
                 }
 
-                val typeId = row.typeName?.trim()?.takeIf { it.isNotEmpty() }?.let { rawType ->
-                    val key = rawType.lowercase()
-                    typeByKey[key]?.id ?: run {
-                        val id = typeDao.insert(ReportTypeEntity(id = 0L, name = rawType, color = null))
-                        typeByKey[key] = ReportTypeEntity(id = id, name = rawType, color = null)
+                val typeId = row.typeName?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                    val key = raw.lowercase()
+                    typeIdByKey[key] ?: typeDao.insert(ReportTypeEntity(id = 0L, name = raw, color = null)).also {
+                        typeIdByKey[key] = it
                         createdTypesCount++
-                        id
                     }
-                } ?: fallbackTypeId
+                }
 
-                val sourceId = row.sourceName?.trim()?.takeIf { it.isNotEmpty() }?.let { rawSource ->
-                    val key = rawSource.lowercase()
-                    sourceByKey[key]?.id ?: run {
-                        val id = sourceDao.insert(ReportSourceEntity(id = 0L, name = rawSource, color = null))
-                        sourceByKey[key] = ReportSourceEntity(id = id, name = rawSource, color = null)
+                val sourceId = row.sourceName?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                    val key = raw.lowercase()
+                    sourceIdByKey[key] ?: sourceDao.insert(ReportSourceEntity(id = 0L, name = raw, color = null)).also {
+                        sourceIdByKey[key] = it
                         createdSourcesCount++
-                        id
+                    }
+                }
+
+                val primarySourceId = row.primarySourceName?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                    val key = raw.lowercase()
+                    primarySourceIdByKey[key] ?: primarySourceDao.insert(PrimarySourceEntity(id = 0L, name = raw, color = null)).also {
+                        primarySourceIdByKey[key] = it
+                        createdPrimarySourcesCount++
+                    }
+                }
+
+                val classificationId = row.classificationName?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                    val key = raw.lowercase()
+                    classificationIdByKey[key] ?: classificationDao.insert(ClassificationEntity(id = 0L, name = raw, color = null)).also {
+                        classificationIdByKey[key] = it
+                        createdClassificationsCount++
                     }
                 }
 
@@ -221,6 +247,8 @@ class ExcelImportManager @Inject constructor(
                         id = 0L,
                         typeId = typeId,
                         sourceId = sourceId,
+                        primarySourceId = primarySourceId,
+                        classificationId = classificationId,
                         title = row.title,
                         description = row.description,
                         reportDate = row.reportDateMillis,
@@ -255,7 +283,9 @@ class ExcelImportManager @Inject constructor(
             skippedDuplicatesCount = skippedDuplicatesCount,
             importedLocationsCount = importedLocationsCount,
             createdTypesCount = createdTypesCount,
-            createdSourcesCount = createdSourcesCount
+            createdSourcesCount = createdSourcesCount,
+            createdPrimarySourcesCount = createdPrimarySourcesCount,
+            createdClassificationsCount = createdClassificationsCount
         )
     }
 }
@@ -303,18 +333,28 @@ object ExcelRowParser {
         "نوع" to ExcelColumnRole.TYPE,
         "نوع البلاغ" to ExcelColumnRole.TYPE,
         "الفئه" to ExcelColumnRole.TYPE,
-        "التصنيف" to ExcelColumnRole.TYPE,
         "type" to ExcelColumnRole.TYPE,
         "category" to ExcelColumnRole.TYPE,
         "report type" to ExcelColumnRole.TYPE,
 
-        "المصدر" to ExcelColumnRole.SOURCE,
-        "مصدر" to ExcelColumnRole.SOURCE,
-        "الجهه" to ExcelColumnRole.SOURCE,
-        "المبلغ" to ExcelColumnRole.SOURCE,
-        "الراصد" to ExcelColumnRole.SOURCE,
-        "source" to ExcelColumnRole.SOURCE,
-        "reporter" to ExcelColumnRole.SOURCE,
+        "مصدر المعلومه" to ExcelColumnRole.SOURCE,
+        "مصادر المعلومه" to ExcelColumnRole.SOURCE,
+        "info source" to ExcelColumnRole.SOURCE,
+        "information source" to ExcelColumnRole.SOURCE,
+
+        "المصدر" to ExcelColumnRole.PRIMARY_SOURCE,
+        "مصدر" to ExcelColumnRole.PRIMARY_SOURCE,
+        "الجهه" to ExcelColumnRole.PRIMARY_SOURCE,
+        "المبلغ" to ExcelColumnRole.PRIMARY_SOURCE,
+        "الراصد" to ExcelColumnRole.PRIMARY_SOURCE,
+        "source" to ExcelColumnRole.PRIMARY_SOURCE,
+        "reporter" to ExcelColumnRole.PRIMARY_SOURCE,
+
+        "تصنيف البلاغ" to ExcelColumnRole.CLASSIFICATION,
+        "التصنيف" to ExcelColumnRole.CLASSIFICATION,
+        "تصنيف" to ExcelColumnRole.CLASSIFICATION,
+        "classification" to ExcelColumnRole.CLASSIFICATION,
+        "report classification" to ExcelColumnRole.CLASSIFICATION,
 
         "اسم الموقع" to ExcelColumnRole.LOCATION_NAME,
         "اسم الاحداثيات" to ExcelColumnRole.LOCATION_NAME,
@@ -467,6 +507,8 @@ object ExcelRowParser {
         var duplicateCount = 0
         val newTypes = hashSetOf<String>()
         val newSources = hashSetOf<String>()
+        val newPrimarySources = hashSetOf<String>()
+        val newClassifications = hashSetOf<String>()
         var totalLocations = 0
 
         for (row in parsed.rows) {
@@ -482,6 +524,14 @@ object ExcelRowParser {
                 val key = sName.lowercase()
                 if (key !in context.existingSourceKeys) newSources.add(key)
             }
+            row.primarySourceName?.trim()?.takeIf { it.isNotEmpty() }?.let { pName ->
+                val key = pName.lowercase()
+                if (key !in context.existingPrimarySourceKeys) newPrimarySources.add(key)
+            }
+            row.classificationName?.trim()?.takeIf { it.isNotEmpty() }?.let { cName ->
+                val key = cName.lowercase()
+                if (key !in context.existingClassificationKeys) newClassifications.add(key)
+            }
             totalLocations += row.locations.size
         }
 
@@ -494,6 +544,8 @@ object ExcelRowParser {
             locationsCount = totalLocations,
             newTypesCount = newTypes.size,
             newSourcesCount = newSources.size,
+            newPrimarySourcesCount = newPrimarySources.size,
+            newClassificationsCount = newClassifications.size,
             skippedRowsCount = parsed.skippedEmptyRows,
             initialConfig = config.copy(sheetIndex = safeSheetIndex),
             hasAnyWorkbookData = hasAnyData,
@@ -527,6 +579,8 @@ object ExcelRowParser {
             var title = ""
             var typeName: String? = null
             var sourceName: String? = null
+            var primarySourceName: String? = null
+            var classificationName: String? = null
             var dateStr = ""
             var timeStr = ""
             var locName: String? = null
@@ -552,6 +606,8 @@ object ExcelRowParser {
                     }
                     ExcelColumnRole.TYPE -> if (typeName == null) typeName = cellVal
                     ExcelColumnRole.SOURCE -> if (sourceName == null) sourceName = cellVal
+                    ExcelColumnRole.PRIMARY_SOURCE -> if (primarySourceName == null) primarySourceName = cellVal
+                    ExcelColumnRole.CLASSIFICATION -> if (classificationName == null) classificationName = cellVal
                     ExcelColumnRole.DATE -> if (dateStr.isEmpty()) dateStr = cellVal
                     ExcelColumnRole.TIME -> if (timeStr.isEmpty()) timeStr = cellVal
                     ExcelColumnRole.COORDINATES -> coordCells.add(cellVal)
@@ -641,6 +697,8 @@ object ExcelRowParser {
                     description = description,
                     typeName = typeName,
                     sourceName = sourceName,
+                    primarySourceName = primarySourceName,
+                    classificationName = classificationName,
                     reportDateMillis = timestamp,
                     locations = locations
                 )
@@ -666,8 +724,10 @@ object ExcelRowParser {
             "احداث" in norm || "coord" in norm || "gps" in norm -> ExcelColumnRole.COORDINATES
             "تاريخ" in norm || "date" in norm -> ExcelColumnRole.DATE
             "وقت" in norm || "ساعه" in norm || "time" in norm -> ExcelColumnRole.TIME
-            "نوع" in norm || "تصنيف" in norm || "category" in norm || "type" in norm -> ExcelColumnRole.TYPE
-            "مصدر" in norm || "الجهه" in norm || "مبلغ" in norm || "source" in norm -> ExcelColumnRole.SOURCE
+            "مصدر المعلوم" in norm || "info source" in norm || "information source" in norm -> ExcelColumnRole.SOURCE
+            "مصدر" in norm || "الجهه" in norm || "مبلغ" in norm || "source" in norm -> ExcelColumnRole.PRIMARY_SOURCE
+            "تصنيف" in norm || "classification" in norm -> ExcelColumnRole.CLASSIFICATION
+            "نوع" in norm || "category" in norm || "type" in norm -> ExcelColumnRole.TYPE
             "تفاصيل" in norm || "وصف" in norm || "مضمون" in norm || "ملاحظ" in norm ||
                 "description" in norm || "detail" in norm || "note" in norm -> ExcelColumnRole.DESCRIPTION
             "عنوان" in norm || "موضوع" in norm || "title" in norm || "subject" in norm -> ExcelColumnRole.TITLE

@@ -1,6 +1,10 @@
 package com.example.balaghat_app.domain.util
 
+import com.example.balaghat_app.domain.model.ClassificationCount
 import com.example.balaghat_app.domain.model.PeriodBarPoint
+import com.example.balaghat_app.domain.model.PrimarySourceCount
+import com.example.balaghat_app.domain.model.ReportClassification
+import com.example.balaghat_app.domain.model.ReportPrimarySource
 import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.model.ReportWithDetails
@@ -8,6 +12,7 @@ import com.example.balaghat_app.domain.model.SourceCount
 import com.example.balaghat_app.domain.model.StatisticsData
 import com.example.balaghat_app.domain.model.StatsPeriod
 import com.example.balaghat_app.domain.model.TypeCount
+import com.example.balaghat_app.domain.model.UnextractedCoordinatesReportItem
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -73,6 +78,8 @@ object StatisticsCalculator {
         allReports: List<ReportWithDetails>,
         types: List<ReportType>,
         sources: List<ReportSource> = emptyList(),
+        primarySources: List<ReportPrimarySource> = emptyList(),
+        classifications: List<ReportClassification> = emptyList(),
         period: StatsPeriod,
         customStart: LocalDate?,
         customEnd: LocalDate?,
@@ -100,28 +107,41 @@ object StatisticsCalculator {
 
         val periodReports = allReports.filter { it.report.reportDate in rangeStart..rangeEnd }
 
-        val typeById = types.associateBy { it.id }
-        val countsByTypeId = periodReports.groupingBy { it.report.typeId }.eachCount()
-        val typeBreakdown = countsByTypeId.entries
-            .sortedByDescending { it.value }
-            .mapNotNull { (typeId, count) ->
-                val resolvedType = typeById[typeId] ?: periodReports.firstOrNull { it.type.id == typeId }?.type
-                resolvedType?.let { TypeCount(type = it, count = count) }
-            }
+        val typeBreakdown = buildBreakdown(
+            periodReports = periodReports,
+            lookupItems = types,
+            itemId = { it.id },
+            reportKey = { it.report.typeId },
+            reportItem = { it.type },
+            buildCount = ::TypeCount
+        )
 
-        val sourceById = sources.associateBy { it.id }
-        val countsBySourceId = periodReports.groupingBy { it.report.sourceId }.eachCount()
-        val sourceBreakdown = countsBySourceId.entries
-            .sortedWith(
-                compareByDescending<Map.Entry<Long?, Int>> { it.value }
-                    .thenBy { it.key == null }
-            )
-            .map { (sourceId, count) ->
-                val resolvedSource = sourceId?.let { id ->
-                    sourceById[id] ?: periodReports.firstOrNull { it.source?.id == id }?.source
-                }
-                SourceCount(source = resolvedSource, count = count)
-            }
+        val sourceBreakdown = buildBreakdown(
+            periodReports = periodReports,
+            lookupItems = sources,
+            itemId = { it.id },
+            reportKey = { it.report.sourceId },
+            reportItem = { it.source },
+            buildCount = ::SourceCount
+        )
+
+        val primarySourceBreakdown = buildBreakdown(
+            periodReports = periodReports,
+            lookupItems = primarySources,
+            itemId = { it.id },
+            reportKey = { it.report.primarySourceId },
+            reportItem = { it.primarySource },
+            buildCount = ::PrimarySourceCount
+        )
+
+        val classificationBreakdown = buildBreakdown(
+            periodReports = periodReports,
+            lookupItems = classifications,
+            itemId = { it.id },
+            reportKey = { it.report.classificationId },
+            reportItem = { it.classification },
+            buildCount = ::ClassificationCount
+        )
 
         val trendPoints = buildTrendPoints(
             periodReports = periodReports,
@@ -138,15 +158,80 @@ object StatisticsCalculator {
             .sortedWith(compareByDescending<ReportWithDetails> { it.report.reportDate }.thenByDescending { it.report.id })
             .take(5)
 
+        val (unextractedCount, unextractedReports) = findUnextractedCoordinateItems(allReports)
+
         return StatisticsData(
             totalReports = totalReports,
             monthReports = monthReports,
             reportsWithoutLocation = reportsWithoutLocation,
             typeBreakdown = typeBreakdown,
             sourceBreakdown = sourceBreakdown,
+            primarySourceBreakdown = primarySourceBreakdown,
+            classificationBreakdown = classificationBreakdown,
             trendPoints = trendPoints,
-            recentReports = recentReports
+            recentReports = recentReports,
+            unextractedCoordinatesCount = unextractedCount,
+            unextractedCoordinatesReports = unextractedReports
         )
+    }
+
+    private fun findUnextractedCoordinateItems(
+        allReports: List<ReportWithDetails>
+    ): Pair<Int, List<UnextractedCoordinatesReportItem>> {
+        var totalCount = 0
+        val items = mutableListOf<UnextractedCoordinatesReportItem>()
+        val sorted = allReports.sortedWith(
+            compareByDescending<ReportWithDetails> { it.report.reportDate }
+                .thenByDescending { it.report.id }
+        )
+        for (reportDetails in sorted) {
+            val desc = reportDetails.report.description
+            if (desc.isBlank()) continue
+            val extracted = CoordinatesUtils.extractFromText(desc)
+            if (extracted.isEmpty()) continue
+            val pendingCount = extracted.count { candidate ->
+                reportDetails.locations.none { loc ->
+                    CoordinatesUtils.isNearEqual(
+                        candidate.latitude,
+                        candidate.longitude,
+                        loc.latitude,
+                        loc.longitude
+                    )
+                }
+            }
+            if (pendingCount > 0) {
+                totalCount += pendingCount
+                items += UnextractedCoordinatesReportItem(
+                    item = reportDetails,
+                    unextractedCount = pendingCount
+                )
+            }
+        }
+        return totalCount to items
+    }
+
+    private fun <T, C> buildBreakdown(
+        periodReports: List<ReportWithDetails>,
+        lookupItems: List<T>,
+        itemId: (T) -> Long,
+        reportKey: (ReportWithDetails) -> Long?,
+        reportItem: (ReportWithDetails) -> T?,
+        buildCount: (T?, Int) -> C
+    ): List<C> {
+        val byId = lookupItems.associateBy(itemId)
+        return periodReports.groupingBy(reportKey).eachCount().entries
+            .sortedWith(
+                compareByDescending<Map.Entry<Long?, Int>> { it.value }
+                    .thenBy { it.key == null }
+            )
+            .map { (id, count) ->
+                val resolved = id?.let { targetId ->
+                    byId[targetId] ?: periodReports.firstNotNullOfOrNull { details ->
+                        reportItem(details)?.takeIf { itemId(it) == targetId }
+                    }
+                }
+                buildCount(resolved, count)
+            }
     }
 
     private fun buildTrendPoints(

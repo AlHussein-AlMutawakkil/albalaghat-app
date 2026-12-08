@@ -22,7 +22,8 @@ class ReportFilterTest {
         val blankTitleWithDesc = Report(id = 2L, typeId = 1L, title = "  ", description = "تسرب مياه في الحي", reportDate = 0L)
         assertEquals("تسرب مياه في الحي", blankTitleWithDesc.displayTitle("بدون عنوان"))
 
-        val bothBlank = Report(id = 3L, typeId = 1L, title = "", description = "", reportDate = 0L)
+        val bothBlank = Report(id = 3L, typeId = null, title = "", description = "", reportDate = 0L)
+        assertNull(bothBlank.typeId)
         assertEquals("بدون عنوان", bothBlank.displayTitle("بدون عنوان"))
     }
 
@@ -43,13 +44,19 @@ class ReportFilterTest {
         assertFalse(empty.isActive)
         assertFalse(empty.isGlobalList)
 
-        val typeOnly = ReportFilter(typeId = 2L)
+        val typeOnly = ReportFilter(typeIds = setOf(2L))
         assertTrue(typeOnly.isActive)
         assertFalse(typeOnly.isGlobalList)
 
         val allDates = ReportFilter(showAllDates = true)
         assertTrue(allDates.isActive)
         assertTrue(allDates.isGlobalList)
+
+        val primarySourceOnly = ReportFilter(primarySourceIds = setOf(3L))
+        assertTrue(primarySourceOnly.isActive)
+
+        val classificationOnly = ReportFilter(classificationIds = setOf(4L))
+        assertTrue(classificationOnly.isActive)
 
         val withoutLoc = ReportFilter(onlyWithoutLocation = true)
         assertTrue(withoutLoc.isActive)

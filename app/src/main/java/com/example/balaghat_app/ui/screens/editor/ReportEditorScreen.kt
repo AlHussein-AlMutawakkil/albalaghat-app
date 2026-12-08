@@ -12,6 +12,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -69,9 +71,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -120,11 +122,11 @@ import com.example.balaghat_app.domain.model.InsertDateFormat
 import com.example.balaghat_app.domain.model.InsertTimeFormat
 import com.example.balaghat_app.domain.model.ReportLimits
 import com.example.balaghat_app.domain.model.ReportLocation
-import com.example.balaghat_app.domain.model.ReportSource
-import com.example.balaghat_app.domain.model.ReportType
+import com.example.balaghat_app.domain.model.ReportWithDetails
 import com.example.balaghat_app.domain.util.CoordinatesUtils
 import com.example.balaghat_app.domain.util.DateTimeUtils
 import com.example.balaghat_app.domain.util.ExtractedCoordinate
+import com.example.balaghat_app.domain.util.ReportTemplateFormatter
 import com.example.balaghat_app.ui.components.CoordinatesEntryDialog
 import com.example.balaghat_app.ui.components.ExtractCoordinatesDialog
 import com.example.balaghat_app.ui.components.ImageGalleryViewerDialog
@@ -133,10 +135,14 @@ import com.example.balaghat_app.ui.components.OneUiDatePickerSheet
 import com.example.balaghat_app.ui.components.OneUiDivider
 import com.example.balaghat_app.ui.components.OneUiListRow
 import com.example.balaghat_app.ui.components.OneUiSelectionRow
+import com.example.balaghat_app.ui.components.OneUiSnackbarHost
 import com.example.balaghat_app.ui.components.OneUiTimePickerDialog
 import com.example.balaghat_app.ui.components.OneUiTopBar
 import com.example.balaghat_app.ui.components.ReportAttachmentsGridCard
 import com.example.balaghat_app.ui.components.ReportLocationListRow
+import com.example.balaghat_app.ui.components.ReportTextPreviewDialog
+import com.example.balaghat_app.ui.components.buildFormattedShareReportIntent
+import com.example.balaghat_app.ui.components.copyReportTextToClipboard
 import com.example.balaghat_app.ui.components.openCoordinatesInMaps
 import com.example.balaghat_app.ui.components.performDeleteHaptic
 import com.example.balaghat_app.ui.components.performLightConfirmHaptic
@@ -162,6 +168,8 @@ fun ReportEditorScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val types by viewModel.types.collectAsStateWithLifecycle()
     val sources by viewModel.sources.collectAsStateWithLifecycle()
+    val primarySources by viewModel.primarySources.collectAsStateWithLifecycle()
+    val classifications by viewModel.classifications.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
@@ -207,6 +215,10 @@ fun ReportEditorScreen(
     var showNewTypeDialog by remember { mutableStateOf(false) }
     var showSourceSheet by remember { mutableStateOf(false) }
     var showNewSourceDialog by remember { mutableStateOf(false) }
+    var showPrimarySourceSheet by remember { mutableStateOf(false) }
+    var showNewPrimarySourceDialog by remember { mutableStateOf(false) }
+    var showClassificationSheet by remember { mutableStateOf(false) }
+    var showNewClassificationDialog by remember { mutableStateOf(false) }
     var showAttachmentSheet by remember { mutableStateOf(false) }
     var showLocationSheet by remember { mutableStateOf(false) }
     var showManualCoordinatesDialog by remember { mutableStateOf(false) }
@@ -217,9 +229,12 @@ fun ReportEditorScreen(
     var showCameraRationale by remember { mutableStateOf(false) }
     var showLocationRationale by remember { mutableStateOf(false) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var postSavePreviewDetails by remember { mutableStateOf<ReportWithDetails?>(null) }
 
     val typeNameRequiredMsg = stringResource(R.string.error_type_name_required)
     val sourceNameRequiredMsg = stringResource(R.string.error_source_name_required)
+    val primarySourceNameRequiredMsg = stringResource(R.string.error_primary_source_name_required)
+    val classificationNameRequiredMsg = stringResource(R.string.error_classification_name_required)
     val cameraDeniedMsg = stringResource(R.string.error_camera_denied)
     val locationDeniedMsg = stringResource(R.string.error_location_denied)
     val locationUnavailableMsg = stringResource(R.string.error_location_unavailable)
@@ -231,6 +246,9 @@ fun ReportEditorScreen(
     val extractNoNewMsg = stringResource(R.string.extract_coordinates_none)
     val removedFromTextMsg = stringResource(R.string.extract_removed_from_text)
     val undoLabel = stringResource(R.string.action_undo)
+    val reportCopiedMsg = stringResource(R.string.report_copied)
+    val shareTitle = stringResource(R.string.action_share)
+    val untitledLabel = stringResource(R.string.untitled_report)
     val locale = remember(preferences.language) {
         Locale.forLanguageTag(preferences.language.tag)
     }
@@ -328,9 +346,15 @@ fun ReportEditorScreen(
     }
 
     val selectedTypeName = types.firstOrNull { it.id == uiState.selectedTypeId }?.name
-        ?: stringResource(R.string.default_type_general)
+        ?: stringResource(R.string.label_choose_type)
     val selectedSourceName = sources.firstOrNull { it.id == uiState.selectedSourceId }?.name
         ?: stringResource(R.string.label_choose_source)
+    val selectedPrimarySourceName = primarySources
+        .firstOrNull { it.id == uiState.selectedPrimarySourceId }?.name
+        ?: stringResource(R.string.label_choose_primary_source)
+    val selectedClassificationName = classifications
+        .firstOrNull { it.id == uiState.selectedClassificationId }?.name
+        ?: stringResource(R.string.label_choose_classification)
     val liveSuggestedCoordinates = remember(
         descriptionField.text,
         uiState.locations,
@@ -363,12 +387,12 @@ fun ReportEditorScreen(
         }
     }
     val highlightBgColor = if (BalaghatTheme.colors.isDark) {
-        Color(0xFF60A5FA).copy(alpha = 0.22f)
+        Color.White.copy(alpha = 0.16f)
     } else {
         BalaghatTheme.colors.accent.copy(alpha = 0.14f)
     }
     val highlightTextColor = if (BalaghatTheme.colors.isDark) {
-        Color(0xFF93C5FD)
+        Color(0xFFE5E5E5)
     } else {
         BalaghatTheme.colors.accent
     }
@@ -416,7 +440,14 @@ fun ReportEditorScreen(
     Scaffold(
         containerColor = BalaghatTheme.colors.card,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            OneUiSnackbarHost(
+                hostState = snackbarHostState,
+                bottomPadding = 16.dp,
+                applyNavigationBarsPadding = false,
+                applyImePadding = false
+            )
+        },
         bottomBar = {
             Column(
                 modifier = Modifier
@@ -869,9 +900,13 @@ fun ReportEditorScreen(
                         enabled = !uiState.isSaving,
                         onClick = {
                             viewModel.saveReport(
-                                onSaved = { savedId ->
+                                onSaved = { savedId, previewDetails ->
                                     view.performLightConfirmHaptic()
-                                    onSaved(savedId)
+                                    if (previewDetails != null) {
+                                        postSavePreviewDetails = previewDetails
+                                    } else {
+                                        onSaved(savedId)
+                                    }
                                 }
                             )
                         },
@@ -948,69 +983,33 @@ fun ReportEditorScreen(
                     HorizontalDivider(thickness = 0.8.dp, color = BalaghatTheme.colors.divider)
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    FlowRow(
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = BalaghatTheme.colors.decorativeNavy,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable { showTypeSheet = true }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = selectedTypeName,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = BalaghatTheme.colors.primaryText
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.Outlined.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = BalaghatTheme.colors.primaryText,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-
-                        Surface(
-                            shape = CircleShape,
-                            color = BalaghatTheme.colors.decorativeNavy,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable { showSourceSheet = true }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = selectedSourceName,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (uiState.selectedSourceId != null) {
-                                        BalaghatTheme.colors.primaryText
-                                    } else {
-                                        BalaghatTheme.colors.secondaryText
-                                    }
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.Outlined.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = if (uiState.selectedSourceId != null) {
-                                        BalaghatTheme.colors.primaryText
-                                    } else {
-                                        BalaghatTheme.colors.secondaryText
-                                    },
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
+                        EditorCategoryChip(
+                            label = selectedTypeName,
+                            isSelected = uiState.selectedTypeId != null,
+                            onClick = { showTypeSheet = true }
+                        )
+                        EditorCategoryChip(
+                            label = selectedSourceName,
+                            isSelected = uiState.selectedSourceId != null,
+                            onClick = { showSourceSheet = true }
+                        )
+                        EditorCategoryChip(
+                            label = selectedPrimarySourceName,
+                            isSelected = uiState.selectedPrimarySourceId != null,
+                            onClick = { showPrimarySourceSheet = true }
+                        )
+                        EditorCategoryChip(
+                            label = selectedClassificationName,
+                            isSelected = uiState.selectedClassificationId != null,
+                            onClick = { showClassificationSheet = true }
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(18.dp))
@@ -1251,14 +1250,17 @@ fun ReportEditorScreen(
     }
 
     if (showTypeSheet) {
-        TypePickerSheet(
-            types = types,
-            selectedTypeId = uiState.selectedTypeId,
-            onSelectType = { typeId ->
+        OptionalCategoryPickerSheet(
+            title = stringResource(R.string.label_choose_type),
+            noItemLabel = stringResource(R.string.label_no_type),
+            newItemLabel = stringResource(R.string.label_new_type),
+            items = types.map { it.id to it.name },
+            selectedId = uiState.selectedTypeId,
+            onSelect = { typeId ->
                 viewModel.selectType(typeId)
                 showTypeSheet = false
             },
-            onRequestNewType = {
+            onRequestNew = {
                 showTypeSheet = false
                 showNewTypeDialog = true
             },
@@ -1282,14 +1284,17 @@ fun ReportEditorScreen(
     }
 
     if (showSourceSheet) {
-        SourcePickerSheet(
-            sources = sources,
-            selectedSourceId = uiState.selectedSourceId,
-            onSelectSource = { sourceId ->
+        OptionalCategoryPickerSheet(
+            title = stringResource(R.string.label_choose_source),
+            noItemLabel = stringResource(R.string.label_no_source),
+            newItemLabel = stringResource(R.string.label_new_source),
+            items = sources.map { it.id to it.name },
+            selectedId = uiState.selectedSourceId,
+            onSelect = { sourceId ->
                 viewModel.selectSource(sourceId)
                 showSourceSheet = false
             },
-            onRequestNewSource = {
+            onRequestNew = {
                 showSourceSheet = false
                 showNewSourceDialog = true
             },
@@ -1312,6 +1317,74 @@ fun ReportEditorScreen(
         )
     }
 
+    if (showPrimarySourceSheet) {
+        OptionalCategoryPickerSheet(
+            title = stringResource(R.string.label_choose_primary_source),
+            noItemLabel = stringResource(R.string.label_no_primary_source),
+            newItemLabel = stringResource(R.string.label_new_primary_source),
+            items = primarySources.map { it.id to it.name },
+            selectedId = uiState.selectedPrimarySourceId,
+            onSelect = { id ->
+                viewModel.selectPrimarySource(id)
+                showPrimarySourceSheet = false
+            },
+            onRequestNew = {
+                showPrimarySourceSheet = false
+                showNewPrimarySourceDialog = true
+            },
+            onDismiss = { showPrimarySourceSheet = false }
+        )
+    }
+
+    if (showNewPrimarySourceDialog) {
+        NewCategoryDialog(
+            title = stringResource(R.string.label_new_primary_source),
+            placeholder = stringResource(R.string.hint_new_primary_source_name),
+            onConfirm = { name ->
+                viewModel.createNewPrimarySourceAndSelect(
+                    name = name,
+                    onError = { scope.launch { snackbarHostState.showSnackbar(primarySourceNameRequiredMsg) } }
+                )
+                showNewPrimarySourceDialog = false
+            },
+            onDismiss = { showNewPrimarySourceDialog = false }
+        )
+    }
+
+    if (showClassificationSheet) {
+        OptionalCategoryPickerSheet(
+            title = stringResource(R.string.label_choose_classification),
+            noItemLabel = stringResource(R.string.label_no_classification),
+            newItemLabel = stringResource(R.string.label_new_classification),
+            items = classifications.map { it.id to it.name },
+            selectedId = uiState.selectedClassificationId,
+            onSelect = { id ->
+                viewModel.selectClassification(id)
+                showClassificationSheet = false
+            },
+            onRequestNew = {
+                showClassificationSheet = false
+                showNewClassificationDialog = true
+            },
+            onDismiss = { showClassificationSheet = false }
+        )
+    }
+
+    if (showNewClassificationDialog) {
+        NewCategoryDialog(
+            title = stringResource(R.string.label_new_classification),
+            placeholder = stringResource(R.string.hint_new_classification_name),
+            onConfirm = { name ->
+                viewModel.createNewClassificationAndSelect(
+                    name = name,
+                    onError = { scope.launch { snackbarHostState.showSnackbar(classificationNameRequiredMsg) } }
+                )
+                showNewClassificationDialog = false
+            },
+            onDismiss = { showNewClassificationDialog = false }
+        )
+    }
+
     if (showAttachmentSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
@@ -1321,7 +1394,12 @@ fun ReportEditorScreen(
                 topStart = BalaghatDimens.BottomSheetCornerRadius,
                 topEnd = BalaghatDimens.BottomSheetCornerRadius
             ),
-            containerColor = BalaghatTheme.colors.card
+            containerColor = BalaghatTheme.colors.card,
+            tonalElevation = 0.dp,
+            scrimColor = Color.Black.copy(alpha = if (BalaghatTheme.colors.isDark) 0.72f else 0.36f),
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(color = BalaghatTheme.colors.divider)
+            }
         ) {
             Column(
                 modifier = Modifier
@@ -1381,7 +1459,12 @@ fun ReportEditorScreen(
                 topStart = BalaghatDimens.BottomSheetCornerRadius,
                 topEnd = BalaghatDimens.BottomSheetCornerRadius
             ),
-            containerColor = BalaghatTheme.colors.card
+            containerColor = BalaghatTheme.colors.card,
+            tonalElevation = 0.dp,
+            scrimColor = Color.Black.copy(alpha = if (BalaghatTheme.colors.isDark) 0.72f else 0.36f),
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(color = BalaghatTheme.colors.divider)
+            }
         ) {
             Column(
                 modifier = Modifier
@@ -1655,7 +1738,7 @@ fun ReportEditorScreen(
                     )
                 }
             },
-            dismissButton = {
+                dismissButton = {
                 TextButton(onClick = { showDeleteDialog = false }) {
                     Text(
                         text = stringResource(R.string.action_cancel),
@@ -1665,56 +1748,75 @@ fun ReportEditorScreen(
             }
         )
     }
+
+    postSavePreviewDetails?.let { savedDetails ->
+        ReportTextPreviewDialog(
+            details = savedDetails,
+            preferences = preferences,
+            untitledFallback = untitledLabel,
+            onCopy = { formattedText ->
+                copyReportTextToClipboard(context, view, formattedText)
+                scope.launch { snackbarHostState.showSnackbar(reportCopiedMsg) }
+            },
+            onShare = { selectedTemplateId ->
+                val imageUris = savedDetails.attachments
+                    .filter { it.kind == AttachmentKind.IMAGE }
+                    .mapNotNull { viewModel.createContentUri(it.filePath) }
+                val shareIntent = buildFormattedShareReportIntent(
+                    details = savedDetails,
+                    preferences = preferences,
+                    imageUris = imageUris,
+                    untitledFallback = untitledLabel,
+                    templateIdOverride = selectedTemplateId
+                )
+                appLockManager.startExternalActivitySafely(
+                    context = context,
+                    intent = Intent.createChooser(shareIntent, shareTitle)
+                )
+            },
+            onDone = {
+                val savedId = savedDetails.report.id
+                postSavePreviewDetails = null
+                onSaved(savedId)
+            }
+        )
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TypePickerSheet(
-    types: List<ReportType>,
-    selectedTypeId: Long,
-    onSelectType: (Long) -> Unit,
-    onRequestNewType: () -> Unit,
-    onDismiss: () -> Unit
+private fun EditorCategoryChip(
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(
-            topStart = BalaghatDimens.BottomSheetCornerRadius,
-            topEnd = BalaghatDimens.BottomSheetCornerRadius
-        ),
-        containerColor = BalaghatTheme.colors.card
+    val contentColor = if (isSelected) {
+        BalaghatTheme.colors.primaryText
+    } else {
+        BalaghatTheme.colors.secondaryText
+    }
+    Surface(
+        shape = CircleShape,
+        color = BalaghatTheme.colors.decorativeNavy,
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 24.dp)
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = stringResource(R.string.label_choose_type),
-                style = MaterialTheme.typography.titleMedium,
-                color = BalaghatTheme.colors.primaryText,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+                maxLines = 1
             )
-            types.forEachIndexed { index, type ->
-                OneUiSelectionRow(
-                    title = type.name,
-                    selected = type.id == selectedTypeId,
-                    onClick = { onSelectType(type.id) }
-                )
-                if (index < types.lastIndex) {
-                    OneUiDivider()
-                }
-            }
-            OneUiDivider()
-            OneUiListRow(
-                title = stringResource(R.string.label_new_type),
-                titleColor = BalaghatTheme.colors.accent,
-                leadingIcon = Icons.Outlined.Add,
-                leadingIconTint = BalaghatTheme.colors.accent,
-                showChevron = false,
-                onClick = onRequestNewType
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Outlined.KeyboardArrowDown,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(16.dp)
             )
         }
     }
@@ -1722,11 +1824,14 @@ private fun TypePickerSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SourcePickerSheet(
-    sources: List<ReportSource>,
-    selectedSourceId: Long?,
-    onSelectSource: (Long?) -> Unit,
-    onRequestNewSource: () -> Unit,
+private fun OptionalCategoryPickerSheet(
+    title: String,
+    noItemLabel: String,
+    newItemLabel: String,
+    items: List<Pair<Long, String>>,
+    selectedId: Long?,
+    onSelect: (Long?) -> Unit,
+    onRequestNew: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1737,7 +1842,12 @@ private fun SourcePickerSheet(
             topStart = BalaghatDimens.BottomSheetCornerRadius,
             topEnd = BalaghatDimens.BottomSheetCornerRadius
         ),
-        containerColor = BalaghatTheme.colors.card
+        containerColor = BalaghatTheme.colors.card,
+        tonalElevation = 0.dp,
+        scrimColor = Color.Black.copy(alpha = if (BalaghatTheme.colors.isDark) 0.72f else 0.36f),
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = BalaghatTheme.colors.divider)
+        }
     ) {
         Column(
             modifier = Modifier
@@ -1745,32 +1855,39 @@ private fun SourcePickerSheet(
                 .padding(bottom = 24.dp)
         ) {
             Text(
-                text = stringResource(R.string.label_choose_source),
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = BalaghatTheme.colors.primaryText,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
             )
-            OneUiSelectionRow(
-                title = stringResource(R.string.label_no_source),
-                selected = selectedSourceId == null,
-                onClick = { onSelectSource(null) }
-            )
-            sources.forEach { source ->
-                OneUiDivider()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 OneUiSelectionRow(
-                    title = source.name,
-                    selected = source.id == selectedSourceId,
-                    onClick = { onSelectSource(source.id) }
+                    title = noItemLabel,
+                    selected = selectedId == null,
+                    onClick = { onSelect(null) }
                 )
+                items.forEach { (id, name) ->
+                    OneUiDivider()
+                    OneUiSelectionRow(
+                        title = name,
+                        selected = id == selectedId,
+                        onClick = { onSelect(id) }
+                    )
+                }
             }
             OneUiDivider()
             OneUiListRow(
-                title = stringResource(R.string.label_new_source),
+                title = newItemLabel,
                 titleColor = BalaghatTheme.colors.accent,
                 leadingIcon = Icons.Outlined.Add,
                 leadingIconTint = BalaghatTheme.colors.accent,
                 showChevron = false,
-                onClick = onRequestNewSource
+                onClick = onRequestNew
             )
         }
     }
@@ -1804,6 +1921,15 @@ private fun NewCategoryDialog(
                         color = BalaghatTheme.colors.secondaryText
                     )
                 },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = BalaghatTheme.colors.accent,
+                    unfocusedBorderColor = BalaghatTheme.colors.divider,
+                    focusedContainerColor = BalaghatTheme.colors.tabContainer,
+                    unfocusedContainerColor = BalaghatTheme.colors.tabContainer,
+                    cursorColor = BalaghatTheme.colors.accent,
+                    focusedTextColor = BalaghatTheme.colors.primaryText,
+                    unfocusedTextColor = BalaghatTheme.colors.primaryText
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
         },

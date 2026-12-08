@@ -42,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.balaghat_app.R
 import com.example.balaghat_app.domain.model.PeriodBarPoint
-import com.example.balaghat_app.domain.model.SourceCount
 import com.example.balaghat_app.domain.model.TypeCount
 import com.example.balaghat_app.ui.components.OneUiCard
 import com.example.balaghat_app.ui.components.OneUiEmptyState
@@ -55,10 +54,11 @@ import kotlin.math.hypot
 @Composable
 fun TypePieChartCard(
     breakdown: List<TypeCount>,
-    onTypeClick: (Long) -> Unit,
+    onTypeClick: (Long?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val total = remember(breakdown) { breakdown.sumOf { it.count } }
+    val noTypeLabel = stringResource(R.string.label_no_type)
 
     OneUiCard(
         modifier = modifier,
@@ -83,14 +83,19 @@ fun TypePieChartCard(
                     message = stringResource(R.string.stat_empty_charts)
                 )
             } else {
-                val slices = remember(breakdown, total) {
+                val mutedColor = BalaghatTheme.colors.secondaryText.copy(alpha = 0.45f)
+                val slices = remember(breakdown, total, mutedColor) {
                     var currentAngle = -90f
                     breakdown.mapIndexed { index, item ->
                         val sweep = (item.count.toFloat() / total.toFloat()) * 360f
                         val start = currentAngle
                         currentAngle += sweep
-                        val sliceColor = item.type.color?.let { Color(it.toInt()) }
-                            ?: ChartSeriesPalette[index % ChartSeriesPalette.size]
+                        val sliceColor = item.type?.color?.let { Color(it.toInt()) }
+                            ?: if (item.type == null) {
+                                mutedColor
+                            } else {
+                                ChartSeriesPalette[index % ChartSeriesPalette.size]
+                            }
                         Triple(
                             item,
                             sliceColor,
@@ -125,7 +130,9 @@ fun TypePieChartCard(
                                                     val (start, sweep) = angles
                                                     deg >= start && deg <= start + sweep
                                                 }
-                                                hit?.let { (tc, _, _) -> onTypeClick(tc.type.id) }
+                                                hit?.let { (tc, _, _) ->
+                                                    tc.type?.id?.let(onTypeClick)
+                                                }
                                             }
                                         }
                                     }
@@ -171,7 +178,9 @@ fun TypePieChartCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(10.dp))
-                                        .clickable { onTypeClick(item.type.id) }
+                                        .clickable(enabled = item.type != null) {
+                                            item.type?.id?.let(onTypeClick)
+                                        }
                                         .padding(vertical = 3.dp, horizontal = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -183,7 +192,7 @@ fun TypePieChartCard(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = item.type.name,
+                                        text = item.type?.name ?: noTypeLabel,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = BalaghatTheme.colors.primaryText,
                                         maxLines = 1,
@@ -333,14 +342,21 @@ fun TrendBarChartCard(
     }
 }
 
+data class BreakdownEntry(
+    val id: Long?,
+    val label: String,
+    val color: Long?,
+    val count: Int
+)
+
 @Composable
-fun SourceBreakdownCard(
-    breakdown: List<SourceCount>,
-    onSourceClick: (Long?) -> Unit,
+fun CategoryBreakdownCard(
+    title: String,
+    entries: List<BreakdownEntry>,
+    onEntryClick: (Long?) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val total = remember(breakdown) { breakdown.sumOf { it.count } }
-    val noSourceLabel = stringResource(R.string.label_no_source)
+    val total = remember(entries) { entries.sumOf { it.count } }
 
     OneUiCard(
         modifier = modifier,
@@ -353,32 +369,35 @@ fun SourceBreakdownCard(
                 .padding(horizontal = 20.dp)
         ) {
             Text(
-                text = stringResource(R.string.stat_by_source),
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = BalaghatTheme.colors.primaryText
             )
             Spacer(modifier = Modifier.height(14.dp))
 
-            if (breakdown.isEmpty() || total == 0) {
+            if (entries.isEmpty() || total == 0) {
                 OneUiEmptyState(
                     icon = Icons.Outlined.PieChart,
                     message = stringResource(R.string.stat_empty_charts)
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    breakdown.forEachIndexed { index, item ->
+                    entries.forEachIndexed { index, item ->
                         val ratio = item.count.toFloat() / total.toFloat()
                         val pct = (ratio * 100f).toInt()
-                        val label = item.source?.name ?: noSourceLabel
-                        val barColor = item.source?.color?.let { Color(it.toInt()) }
-                            ?: ChartSeriesPalette[index % ChartSeriesPalette.size]
+                        val barColor = item.color?.let { Color(it.toInt()) }
+                            ?: if (item.id == null) {
+                                BalaghatTheme.colors.secondaryText.copy(alpha = 0.45f)
+                            } else {
+                                ChartSeriesPalette[index % ChartSeriesPalette.size]
+                            }
 
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable(enabled = item.source != null) {
-                                    onSourceClick(item.source?.id)
+                                .clickable(enabled = item.id != null) {
+                                    onEntryClick(item.id)
                                 }
                                 .padding(vertical = 3.dp, horizontal = 4.dp)
                         ) {
@@ -388,7 +407,7 @@ fun SourceBreakdownCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = label,
+                                    text = item.label,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = BalaghatTheme.colors.primaryText,
                                     maxLines = 1,

@@ -25,10 +25,8 @@ class SourceRepositoryImpl @Inject constructor(
     override fun observeSources(): Flow<List<ReportSource>> =
         sourceDao.observeAll().map { entities -> entities.map { it.toDomain() } }
 
-    override suspend fun getAllSources(): List<ReportSource> {
-        ensureDefaultsSeeded()
-        return sourceDao.getAll().map { it.toDomain() }
-    }
+    override suspend fun getAllSources(): List<ReportSource> =
+        sourceDao.getAll().map { it.toDomain() }
 
     override suspend fun getSourceById(id: Long): ReportSource? =
         sourceDao.getById(id)?.toDomain()
@@ -54,16 +52,6 @@ class SourceRepositoryImpl @Inject constructor(
         database.withTransaction {
             reportDao.reassignSource(oldSourceId = oldSourceId, targetSourceId = targetSourceId)
             sourceDao.deleteById(oldSourceId)
-        }
-    }
-
-    private suspend fun ensureDefaultsSeeded() {
-        if (sourceDao.getAll().isEmpty()) {
-            sourceDao.insertAll(
-                BalaghatDatabase.DEFAULT_SOURCE_NAMES.map { name ->
-                    ReportSourceEntity(name = name, color = null)
-                }
-            )
         }
     }
 }

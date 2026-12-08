@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.balaghat_app.data.storage.AttachmentStorageManager
+import com.example.balaghat_app.domain.model.AppPreferences
 import com.example.balaghat_app.domain.model.AutoCoordinateExtractionMode
 import com.example.balaghat_app.domain.model.ReportLocation
 import com.example.balaghat_app.domain.model.ReportWithDetails
@@ -24,8 +25,10 @@ import javax.inject.Inject
 
 sealed interface ReportDetailUiState {
     data object Loading : ReportDetailUiState
-    data object NotFound : ReportDetailUiState
-    data class Content(val details: ReportWithDetails) : ReportDetailUiState
+    data class Content(
+        val initialReportId: Long,
+        val reportsById: Map<Long, ReportWithDetails>
+    ) : ReportDetailUiState
 }
 
 @HiltViewModel
@@ -36,7 +39,14 @@ class ReportDetailViewModel @Inject constructor(
     preferencesRepository: PreferencesRepository
 ) : ViewModel() {
 
-    private val reportId: Long = savedStateHandle.get<Long>(BalaghatRoutes.ARG_REPORT_ID) ?: -1L
+    val initialReportId: Long = savedStateHandle.get<Long>(BalaghatRoutes.ARG_REPORT_ID) ?: -1L
+
+    val preferences: StateFlow<AppPreferences> = preferencesRepository.preferences
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = AppPreferences()
+        )
 
     val coordinateExtractionMode: StateFlow<AutoCoordinateExtractionMode> =
         preferencesRepository.preferences
@@ -47,13 +57,12 @@ class ReportDetailViewModel @Inject constructor(
                 initialValue = AutoCoordinateExtractionMode.SUGGEST_CONFIRM
             )
 
-    val uiState: StateFlow<ReportDetailUiState> = reportRepository.observeReportById(reportId)
-        .map { details ->
-            if (details == null) {
-                ReportDetailUiState.NotFound
-            } else {
-                ReportDetailUiState.Content(details)
-            }
+    val uiState: StateFlow<ReportDetailUiState> = reportRepository.observeAllReports()
+        .map { reports ->
+            ReportDetailUiState.Content(
+                initialReportId = initialReportId,
+                reportsById = reports.associateBy { it.report.id }
+            )
         }
         .stateIn(
             scope = viewModelScope,
@@ -74,15 +83,16 @@ class ReportDetailViewModel @Inject constructor(
         attachmentStorage.formatFileSize(sizeBytes)
 
     fun addExtractedLocations(
+        targetReportId: Long,
         newLocations: List<ReportLocation>,
         onResult: (addedCount: Int) -> Unit
     ) {
-        if (reportId <= 0L || newLocations.isEmpty()) {
+        if (targetReportId <= 0L || newLocations.isEmpty()) {
             onResult(0)
             return
         }
         viewModelScope.launch {
-            val existing = reportRepository.getReportById(reportId)
+            val existing = reportRepository.getReportById(targetReportId)
             if (existing == null) {
                 onResult(0)
                 return@launch
@@ -109,6 +119,7 @@ class ReportDetailViewModel @Inject constructor(
     }
 
     fun updateLocation(
+        targetReportId: Long,
         index: Int,
         latitude: Double,
         longitude: Double,
@@ -117,9 +128,9 @@ class ReportDetailViewModel @Inject constructor(
         formattedText: String,
         onDone: () -> Unit = {}
     ) {
-        if (reportId <= 0L || index < 0) return
+        if (targetReportId <= 0L || index < 0) return
         viewModelScope.launch {
-            val existing = reportRepository.getReportById(reportId) ?: return@launch
+            val existing = reportRepository.getReportById(targetReportId) ?: return@launch
             if (index !in existing.locations.indices) return@launch
             val resolvedText = formattedText.trim().takeIf { it.isNotEmpty() }
                 ?: CoordinatesUtils.formatByKind(latitude, longitude, formatKind)
@@ -145,10 +156,10 @@ class ReportDetailViewModel @Inject constructor(
         }
     }
 
-    fun deleteReport(onDeleted: () -> Unit) {
-        if (reportId <= 0L) return
+    fun deleteReport(targetReportId: Long, onDeleted: () -> Unit) {
+        if (targetReportId <= 0L) return
         viewModelScope.launch {
-            reportRepository.deleteReport(reportId)
+            reportRepository.deleteReport(targetReportId)
             onDeleted()
         }
     }

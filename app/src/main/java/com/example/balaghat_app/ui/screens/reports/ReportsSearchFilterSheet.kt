@@ -1,5 +1,6 @@
 package com.example.balaghat_app.ui.screens.reports
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,11 +42,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.balaghat_app.R
+import com.example.balaghat_app.domain.model.ReportClassification
 import com.example.balaghat_app.domain.model.ReportFilter
+import com.example.balaghat_app.domain.model.ReportPrimarySource
 import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.util.DateTimeUtils
@@ -64,6 +69,8 @@ fun ReportsSearchFilterSheet(
     currentFilter: ReportFilter,
     types: List<ReportType>,
     sources: List<ReportSource>,
+    primarySources: List<ReportPrimarySource>,
+    classifications: List<ReportClassification>,
     weekStartDay: DayOfWeek,
     locale: Locale,
     onApply: (ReportFilter) -> Unit,
@@ -71,8 +78,14 @@ fun ReportsSearchFilterSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember(currentFilter) { mutableStateOf(currentFilter.query) }
-    var selectedTypeId by remember(currentFilter) { mutableStateOf(currentFilter.typeId) }
-    var selectedSourceId by remember(currentFilter) { mutableStateOf(currentFilter.sourceId) }
+    var selectedTypeIds by remember(currentFilter) { mutableStateOf(currentFilter.typeIds) }
+    var selectedSourceIds by remember(currentFilter) { mutableStateOf(currentFilter.sourceIds) }
+    var selectedPrimarySourceIds by remember(currentFilter) {
+        mutableStateOf(currentFilter.primarySourceIds)
+    }
+    var selectedClassificationIds by remember(currentFilter) {
+        mutableStateOf(currentFilter.classificationIds)
+    }
     var startDate by remember(currentFilter) {
         mutableStateOf(currentFilter.startDateMillis?.let { DateTimeUtils.toLocalDate(it) })
     }
@@ -92,7 +105,12 @@ fun ReportsSearchFilterSheet(
             topStart = BalaghatDimens.BottomSheetCornerRadius,
             topEnd = BalaghatDimens.BottomSheetCornerRadius
         ),
-        containerColor = BalaghatTheme.colors.card
+        containerColor = BalaghatTheme.colors.card,
+        tonalElevation = 0.dp,
+        scrimColor = Color.Black.copy(alpha = if (BalaghatTheme.colors.isDark) 0.72f else 0.36f),
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = BalaghatTheme.colors.divider)
+        }
     ) {
         Column(
             modifier = Modifier
@@ -114,8 +132,10 @@ fun ReportsSearchFilterSheet(
                 TextButton(
                     onClick = {
                         query = ""
-                        selectedTypeId = null
-                        selectedSourceId = null
+                        selectedTypeIds = emptySet()
+                        selectedSourceIds = emptySet()
+                        selectedPrimarySourceIds = emptySet()
+                        selectedClassificationIds = emptySet()
                         startDate = null
                         endDate = null
                         onlyWithoutLocation = false
@@ -163,69 +183,58 @@ fun ReportsSearchFilterSheet(
                 },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = BalaghatTheme.colors.accent,
-                    unfocusedBorderColor = BalaghatTheme.colors.divider,
+                    unfocusedBorderColor = if (BalaghatTheme.colors.isDark) BalaghatTheme.colors.divider else Color.Transparent,
+                    focusedContainerColor = BalaghatTheme.colors.tabContainer,
+                    unfocusedContainerColor = BalaghatTheme.colors.tabContainer,
+                    cursorColor = BalaghatTheme.colors.accent,
                     focusedTextColor = BalaghatTheme.colors.primaryText,
                     unfocusedTextColor = BalaghatTheme.colors.primaryText
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = stringResource(R.string.label_filter_by_type),
-                style = MaterialTheme.typography.labelLarge,
-                color = BalaghatTheme.colors.secondaryText
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterCapsuleChip(
-                    label = stringResource(R.string.label_filter_all_types),
-                    selected = selectedTypeId == null,
-                    onClick = { selectedTypeId = null }
+            if (types.isNotEmpty()) {
+                FilterChipSection(
+                    title = stringResource(R.string.label_filter_by_type),
+                    allLabel = stringResource(R.string.label_filter_all_types),
+                    items = types.map { it.id to it.name },
+                    selectedIds = selectedTypeIds,
+                    onToggle = { selectedTypeIds = toggleFilterId(selectedTypeIds, it) }
                 )
-                types.forEach { type ->
-                    FilterCapsuleChip(
-                        label = type.name,
-                        selected = selectedTypeId == type.id,
-                        onClick = {
-                            selectedTypeId = if (selectedTypeId == type.id) null else type.id
-                        }
-                    )
-                }
             }
 
             if (sources.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = stringResource(R.string.label_filter_by_source),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = BalaghatTheme.colors.secondaryText
+                FilterChipSection(
+                    title = stringResource(R.string.label_filter_by_source),
+                    allLabel = stringResource(R.string.label_filter_all_types),
+                    items = sources.map { it.id to it.name },
+                    selectedIds = selectedSourceIds,
+                    onToggle = { selectedSourceIds = toggleFilterId(selectedSourceIds, it) }
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+            }
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterCapsuleChip(
-                        label = stringResource(R.string.label_filter_all_types),
-                        selected = selectedSourceId == null,
-                        onClick = { selectedSourceId = null }
-                    )
-                    sources.forEach { source ->
-                        FilterCapsuleChip(
-                            label = source.name,
-                            selected = selectedSourceId == source.id,
-                            onClick = {
-                                selectedSourceId = if (selectedSourceId == source.id) null else source.id
-                            }
-                        )
+            if (primarySources.isNotEmpty()) {
+                FilterChipSection(
+                    title = stringResource(R.string.label_filter_by_primary_source),
+                    allLabel = stringResource(R.string.label_filter_all_types),
+                    items = primarySources.map { it.id to it.name },
+                    selectedIds = selectedPrimarySourceIds,
+                    onToggle = {
+                        selectedPrimarySourceIds = toggleFilterId(selectedPrimarySourceIds, it)
                     }
-                }
+                )
+            }
+
+            if (classifications.isNotEmpty()) {
+                FilterChipSection(
+                    title = stringResource(R.string.label_filter_by_classification),
+                    allLabel = stringResource(R.string.label_filter_all_types),
+                    items = classifications.map { it.id to it.name },
+                    selectedIds = selectedClassificationIds,
+                    onToggle = {
+                        selectedClassificationIds = toggleFilterId(selectedClassificationIds, it)
+                    }
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -246,6 +255,9 @@ fun ReportsSearchFilterSheet(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = BalaghatTheme.colors.tabContainer,
+                    border = if (BalaghatTheme.colors.isDark) {
+                        BorderStroke(0.8.dp, BalaghatTheme.colors.divider)
+                    } else null,
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
@@ -270,6 +282,9 @@ fun ReportsSearchFilterSheet(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = BalaghatTheme.colors.tabContainer,
+                    border = if (BalaghatTheme.colors.isDark) {
+                        BorderStroke(0.8.dp, BalaghatTheme.colors.divider)
+                    } else null,
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
@@ -297,6 +312,9 @@ fun ReportsSearchFilterSheet(
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = BalaghatTheme.colors.tabContainer,
+                border = if (BalaghatTheme.colors.isDark) {
+                    BorderStroke(0.8.dp, BalaghatTheme.colors.divider)
+                } else null,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 OneUiListRow(
@@ -331,8 +349,10 @@ fun ReportsSearchFilterSheet(
                     onApply(
                         currentFilter.copy(
                             query = query.trim(),
-                            typeId = selectedTypeId,
-                            sourceId = selectedSourceId,
+                            typeIds = selectedTypeIds,
+                            sourceIds = selectedSourceIds,
+                            primarySourceIds = selectedPrimarySourceIds,
+                            classificationIds = selectedClassificationIds,
                             startDateMillis = finalStart?.let { DateTimeUtils.startOfDayMillis(it) },
                             endDateMillis = finalEnd?.let { DateTimeUtils.endOfDayMillis(it) },
                             onlyWithoutLocation = onlyWithoutLocation
@@ -378,6 +398,47 @@ fun ReportsSearchFilterSheet(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FilterChipSection(
+    title: String,
+    allLabel: String,
+    items: List<Pair<Long, String>>,
+    selectedIds: Set<Long>,
+    onToggle: (Long?) -> Unit
+) {
+    Spacer(modifier = Modifier.height(16.dp))
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = BalaghatTheme.colors.secondaryText
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        FilterCapsuleChip(
+            label = allLabel,
+            selected = selectedIds.isEmpty(),
+            onClick = { onToggle(null) }
+        )
+        items.forEach { (id, name) ->
+            FilterCapsuleChip(
+                label = name,
+                selected = id in selectedIds,
+                onClick = { onToggle(id) }
+            )
+        }
+    }
+}
+
+private fun toggleFilterId(current: Set<Long>, target: Long?): Set<Long> =
+    if (target == null) emptySet()
+    else if (target in current) current - target
+    else current + target
+
 @Composable
 fun FilterCapsuleChip(
     label: String,
@@ -388,6 +449,9 @@ fun FilterCapsuleChip(
     Surface(
         shape = CircleShape,
         color = if (selected) BalaghatTheme.colors.accent else BalaghatTheme.colors.tabContainer,
+        border = if (!selected && BalaghatTheme.colors.isDark) {
+            BorderStroke(0.8.dp, BalaghatTheme.colors.divider)
+        } else null,
         modifier = modifier
             .clip(CircleShape)
             .clickable(onClick = onClick)

@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
@@ -45,12 +47,15 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenTypes: () -> Unit,
     onOpenSources: () -> Unit,
+    onOpenPrimarySources: () -> Unit,
+    onOpenClassifications: () -> Unit,
     onOpenWeekStart: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenTheme: () -> Unit,
     onOpenLanguage: () -> Unit,
     onOpenDisplayEditor: () -> Unit,
+    onOpenShareTemplate: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenAppLock: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -108,7 +113,7 @@ fun SettingsScreen(
             contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Top group: Types, Sources, Start of week & Display/Editor
+            // Group 1: Lookup tables (Types, Info source, Source, Classification)
             item {
                 OneUiCard(contentPaddingVertical = 2.dp) {
                     OneUiListRow(
@@ -120,11 +125,30 @@ fun SettingsScreen(
                     OneUiDivider()
                     OneUiListRow(
                         title = stringResource(R.string.settings_sources),
-                        leadingIcon = Icons.Filled.Source,
+                        leadingIcon = Icons.Filled.Info,
                         showChevron = false,
                         onClick = onOpenSources
                     )
                     OneUiDivider()
+                    OneUiListRow(
+                        title = stringResource(R.string.settings_primary_sources),
+                        leadingIcon = Icons.Filled.Source,
+                        showChevron = false,
+                        onClick = onOpenPrimarySources
+                    )
+                    OneUiDivider()
+                    OneUiListRow(
+                        title = stringResource(R.string.settings_classifications),
+                        leadingIcon = Icons.AutoMirrored.Filled.Label,
+                        showChevron = false,
+                        onClick = onOpenClassifications
+                    )
+                }
+            }
+
+            // Group 2: General behavior (Start of week, Display/Editor, Share/Copy Template)
+            item {
+                OneUiCard(contentPaddingVertical = 2.dp) {
                     OneUiListRow(
                         title = stringResource(R.string.settings_week_start),
                         trailingText = weekStartLabel,
@@ -138,6 +162,13 @@ fun SettingsScreen(
                         leadingIcon = Icons.Filled.Tune,
                         showChevron = false,
                         onClick = onOpenDisplayEditor
+                    )
+                    OneUiDivider()
+                    OneUiListRow(
+                        title = stringResource(R.string.settings_share_template),
+                        leadingIcon = Icons.Filled.Description,
+                        showChevron = false,
+                        onClick = onOpenShareTemplate
                     )
                 }
             }

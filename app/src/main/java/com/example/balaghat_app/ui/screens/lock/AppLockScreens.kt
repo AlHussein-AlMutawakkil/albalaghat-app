@@ -40,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -84,6 +83,7 @@ import com.example.balaghat_app.ui.components.OneUiDivider
 import com.example.balaghat_app.ui.components.OneUiSwitch
 import com.example.balaghat_app.ui.components.OneUiListRow
 import com.example.balaghat_app.ui.components.OneUiSelectionRow
+import com.example.balaghat_app.ui.components.OneUiSnackbarHost
 import com.example.balaghat_app.ui.components.OneUiTopBar
 import com.example.balaghat_app.ui.screens.settings.SettingsViewModel
 import com.example.balaghat_app.ui.theme.BalaghatTheme
@@ -202,7 +202,7 @@ fun AppLockSettingsScreen(
 
     Scaffold(
         containerColor = BalaghatTheme.colors.background,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+        snackbarHost = { OneUiSnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
         Column(
             modifier = Modifier

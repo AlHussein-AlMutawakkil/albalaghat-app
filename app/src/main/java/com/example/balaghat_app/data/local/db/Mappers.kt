@@ -1,14 +1,18 @@
 package com.example.balaghat_app.data.local.db
 
 import com.example.balaghat_app.data.local.db.entity.AttachmentEntity
+import com.example.balaghat_app.data.local.db.entity.ClassificationEntity
 import com.example.balaghat_app.data.local.db.entity.LocationEntity
+import com.example.balaghat_app.data.local.db.entity.PrimarySourceEntity
 import com.example.balaghat_app.data.local.db.entity.ReportEntity
 import com.example.balaghat_app.data.local.db.entity.ReportSourceEntity
 import com.example.balaghat_app.data.local.db.entity.ReportTypeEntity
 import com.example.balaghat_app.data.local.db.entity.ReportWithRelations
 import com.example.balaghat_app.domain.model.Report
 import com.example.balaghat_app.domain.model.ReportAttachment
+import com.example.balaghat_app.domain.model.ReportClassification
 import com.example.balaghat_app.domain.model.ReportLocation
+import com.example.balaghat_app.domain.model.ReportPrimarySource
 import com.example.balaghat_app.domain.model.ReportSource
 import com.example.balaghat_app.domain.model.ReportType
 import com.example.balaghat_app.domain.model.ReportWithDetails
@@ -38,10 +42,36 @@ fun ReportSource.toEntity(): ReportSourceEntity = ReportSourceEntity(
     color = color
 )
 
+fun PrimarySourceEntity.toDomain(): ReportPrimarySource = ReportPrimarySource(
+    id = id,
+    name = name,
+    color = color
+)
+
+fun ReportPrimarySource.toEntity(): PrimarySourceEntity = PrimarySourceEntity(
+    id = id,
+    name = name,
+    color = color
+)
+
+fun ClassificationEntity.toDomain(): ReportClassification = ReportClassification(
+    id = id,
+    name = name,
+    color = color
+)
+
+fun ReportClassification.toEntity(): ClassificationEntity = ClassificationEntity(
+    id = id,
+    name = name,
+    color = color
+)
+
 fun ReportEntity.toDomain(): Report = Report(
     id = id,
     typeId = typeId,
     sourceId = sourceId,
+    primarySourceId = primarySourceId,
+    classificationId = classificationId,
     title = title,
     description = description,
     reportDate = reportDate,
@@ -52,6 +82,8 @@ fun Report.toEntity(): ReportEntity = ReportEntity(
     id = id,
     typeId = typeId,
     sourceId = sourceId,
+    primarySourceId = primarySourceId,
+    classificationId = classificationId,
     title = title,
     description = description,
     reportDate = reportDate,
@@ -98,8 +130,10 @@ fun ReportAttachment.toEntity(reportId: Long): AttachmentEntity = AttachmentEnti
 
 fun ReportWithRelations.toDomain(): ReportWithDetails = ReportWithDetails(
     report = report.toDomain(),
-    type = type.toDomain(),
+    type = type?.toDomain(),
     source = source?.toDomain(),
+    primarySource = primarySource?.toDomain(),
+    classification = classification?.toDomain(),
     locations = locations.map { it.toDomain() },
     attachments = attachments.map { it.toDomain() }
 )

@@ -25,20 +25,11 @@ class TypeRepositoryImpl @Inject constructor(
     override fun observeTypes(): Flow<List<ReportType>> =
         typeDao.observeAll().map { entities -> entities.map { it.toDomain() } }
 
-    override suspend fun getAllTypes(): List<ReportType> {
-        ensureDefaultsSeeded()
-        return typeDao.getAll().map { it.toDomain() }
-    }
+    override suspend fun getAllTypes(): List<ReportType> =
+        typeDao.getAll().map { it.toDomain() }
 
     override suspend fun getTypeById(id: Long): ReportType? =
         typeDao.getById(id)?.toDomain()
-
-    override suspend fun getDefaultType(): ReportType {
-        ensureDefaultsSeeded()
-        val general = typeDao.getByName(BalaghatDatabase.DEFAULT_TYPE_NAMES.first())
-        return (general ?: typeDao.getFirst())?.toDomain()
-            ?: error("Default report type could not be initialized")
-    }
 
     override suspend fun createType(name: String, color: Long?): Long =
         typeDao.insert(ReportTypeEntity(name = name.trim(), color = color))
@@ -59,21 +50,11 @@ class TypeRepositoryImpl @Inject constructor(
         return DeleteTypeResult.Deleted
     }
 
-    override suspend fun reassignAndDeleteType(oldTypeId: Long, targetTypeId: Long) {
+    override suspend fun reassignAndDeleteType(oldTypeId: Long, targetTypeId: Long?) {
         require(oldTypeId != targetTypeId) { "Target type must differ from deleted type" }
         database.withTransaction {
             reportDao.reassignType(oldTypeId = oldTypeId, targetTypeId = targetTypeId)
             typeDao.deleteById(oldTypeId)
-        }
-    }
-
-    private suspend fun ensureDefaultsSeeded() {
-        if (typeDao.getAll().isEmpty()) {
-            typeDao.insertAll(
-                BalaghatDatabase.DEFAULT_TYPE_NAMES.map { name ->
-                    ReportTypeEntity(name = name, color = null)
-                }
-            )
         }
     }
 }
